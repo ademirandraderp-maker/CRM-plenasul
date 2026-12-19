@@ -511,7 +511,7 @@
     };
     renderizarTudo();
   })();
-    document.addEventListener('click', function(ev) {
+  document.addEventListener('click', function(ev) {
     if (ev.target && ev.target.innerText && ev.target.innerText.trim() === 'Mapa') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -519,10 +519,15 @@
       const nome = item ? item.querySelector('strong').innerText.trim() : '';
       const c = db.clientes.find(x => x.nome === nome);
       const busca = c ? ([c.endereco, c.cidade].filter(Boolean).join(', ') || c.nome) : nome;
-      const linkMaps = 'https:' + '//' + 'https://google.com' + encodeURIComponent(busca);
-      window.open(linkMaps, '_system');
+      const u = new URL(window.location.href);
+      u.protocol = 'https:';
+      u.hostname = 'https://google.com';
+      u.pathname = '/maps/search/';
+      u.search = '?api=1&query=' + encodeURIComponent(busca);
+      window.open(u.toString(), '_blank');
     }
   }, true);
+
 
 
 </script>
