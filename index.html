@@ -1241,6 +1241,88 @@
 
     renderizarTudo();
   })();
+  (function() {
+    // 1. Backup completo (Pedidos, Clientes, Visitas e Despesas) com envio direto pro WhatsApp/Drive
+    window.exportarBackup = function() {
+      const pacote = {
+        versao: '2.5',
+        dataBackup: hojeISO(),
+        pedidos: db.pedidos || [],
+        clientes: db.clientes || [],
+        visitas: db.visitas || [],
+        despesas: db.despesas || []
+      };
+      const nomeArq = 'backup-crm-rep-' + hojeISO() + '.json';
+      const blob = new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' });
+
+      if (navigator.canShare && navigator.share) {
+        const file = new File([blob], nomeArq, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'Backup CRM Representação' }).catch(() => {});
+          return;
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nomeArq;
+      a.click();
+    };
+
+    // 2. Importação segura do Backup
+    window.importarBackup = function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const dados = JSON.parse(ev.target.result);
+          if (!dados.pedidos && !dados.clientes && !dados.visitas) {
+            return alert('Arquivo de backup inválido.');
+          }
+          if (!confirm('Restaurar backup de ' + (dados.dataBackup || '') + '? Isso substituirá os dados atuais.')) return;
+          db.pedidos = dados.pedidos || [];
+          db.clientes = dados.clientes || [];
+          db.visitas = dados.visitas || [];
+          db.despesas = dados.despesas || [];
+          salvarDB();
+          alert('✅ Restaurado com sucesso! (' + db.clientes.length + ' clientes, ' + db.pedidos.length + ' pedidos, ' + db.visitas.length + ' visitas)');
+        } catch (err) {
+          alert('Erro ao ler o backup.');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // 3. Exportar Excel (.csv) completo (Pedidos + Visitas)
+    window.exportarCSV = function() {
+      let csv = 'TIPO;DATA;REPRESENTADA / STATUS;CLIENTE;VALOR PEDIDO;TAXA %;COMISSAO;OBSERVACAO\n';
+      (db.pedidos || []).forEach(p => {
+        csv += 'PEDIDO;' + p.data + ';' + p.empresa + ' (' + (p.status || 'Faturado') + ');' + p.cliente + ';' +
+          p.valor.toFixed(2).replace('.', ',') + ';' + p.taxa + ';' + p.comissao.toFixed(2).replace('.', ',') + ';' + (p.obs || '') + '\n';
+      });
+      (db.visitas || []).forEach(v => {
+        csv += 'VISITA;' + v.data + ';' + v.status + ';' + v.cliente + ';0,00;0;0,00;' + (v.obs || '') + '\n';
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'relatorio-geral-rep-' + hojeISO() + '.csv';
+      a.click();
+    };
+
+    // 4. Card de Backup e Excel direto na tela inicial (Resumo)
+    const tabHome = document.getElementById('tab-home');
+    if (tabHome && !document.getElementById('cardBackupHome')) {
+      const cardBk = document.createElement('div');
+      cardBk.id = 'cardBackupHome';
+      cardBk.className = 'card';
+      cardBk.innerHTML = '<h2>☁️ Backup & Planilha Excel</h2>' +
+        '<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Envie uma cópia de segurança para seu WhatsApp ou baixe a planilha completa:</p>' +
+        '<button class="btn btn-primary" onclick="exportarBackup()">📤 Enviar / Baixar Backup (.json)</button>' +
+        '<button class="btn btn-outline" onclick="exportarCSV()">📊 Baixar Planilha Excel (.csv)</button>' +
+        '<label style="margin-top:12px;">📥 Restaurar Backup (.json)</label>' +
+        '<input type="file" accept=".json" onchange="importarBackup(event)" style="font-size:13px;padding:8px;" />';
+      tabHome.appendChild(cardBk);
+    }
 
 
 
