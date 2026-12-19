@@ -695,6 +695,87 @@
     };
     renderizarTudo();
   })();
+  (function() {
+    if (!db.visitas) db.visitas = [];
+
+    // 1. Garante que a tela de Visitas exista
+    let tabVis = document.getElementById('tab-visitas');
+    const cont = document.querySelector('.container');
+    if (cont && !tabVis) {
+      tabVis = document.createElement('div');
+      tabVis.id = 'tab-visitas';
+      tabVis.className = 'tab';
+      tabVis.innerHTML =
+        '<div class="card"><h2>🎙️ Ditar Visita</h2>' +
+        '<div style="display:flex;gap:8px;">' +
+        '<input type="text" id="vozVis" placeholder="Ex: Visitei Ferragens Central pediu tabela 3F" />' +
+        '<button class="btn btn-voice" style="width:auto;margin-top:0;padding:0 14px;" onclick="ouvirVisita()">🎤</button>' +
+        '<button class="btn btn-primary" style="width:auto;margin-top:0;padding:0 16px;" onclick="processarVisitaVoz()">OK</button>' +
+        '</div><div id="fb-vis" style="font-size:13px;margin-top:8px;color:var(--primary);font-weight:700;"></div></div>' +
+
+        '<div class="card"><h2>🚗 Registrar Visita Manual</h2>' +
+        '<label>Cliente</label><input type="text" id="visCli" list="listaClientesDatalist" placeholder="Nome do cliente ou loja" />' +
+        '<div class="grid-2"><div><label>Data da Visita</label><input type="date" id="visData" value="' + hojeISO() + '" /></div>' +
+        '<div><label>Resultado</label><select id="visStatus">' +
+        '<option value="Visita de Rotina">Visita de Rotina</option>' +
+        '<option value="Orçamento / Cotação">Orçamento / Cotação</option>' +
+        '<option value="Cliente Ausente / Fechado">Cliente Ausente / Fechado</option>' +
+        '<option value="Prospecção (Novo)">Prospecção (Novo)</option>' +
+        '<option value="Pós-venda">Pós-venda</option></select></div></div>' +
+        '<label>Observação</label><input type="text" id="visObs" placeholder="Ex: Deixei catálogo Perola..." />' +
+        '<button class="btn btn-primary" onclick="salvarVisita()">💾 Salvar Visita</button></div>' +
+
+        '<div class="card"><h2>📋 Histórico de Visitas</h2>' +
+        '<input type="text" id="buscaVisita" placeholder="Pesquisar por cliente..." oninput="renderizarTudo()" style="margin-bottom:8px;" />' +
+        '<div id="listaVisitas"></div></div>';
+      cont.appendChild(tabVis);
+    }
+
+    // 2. Encontra a barra exata onde está o botão "Resumo" e coloca "Visitas" ao lado
+    const botoesBarra = Array.from(document.querySelectorAll('button')).filter(b => b.innerText && b.innerText.includes('Resumo'));
+    const barra = botoesBarra.length ? botoesBarra[0].parentElement : null;
+
+    if (barra && !document.getElementById('btnAbaVisitas')) {
+      const b = document.createElement('button');
+      b.id = 'btnAbaVisitas';
+      b.innerText = '🚗 Visitas';
+      b.style.cssText = 'flex:1;padding:10px 8px;border-radius:10px;border:1px solid #27272a;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap;background:#1c1c22;color:#f8fafc;';
+      b.onclick = function() {
+        document.querySelectorAll('.tab').forEach(t => t.style.display = 'none');
+        document.getElementById('tab-visitas').style.display = 'block';
+        barra.querySelectorAll('button').forEach(btn => {
+          btn.style.background = '#1c1c22'; btn.style.color = '#f8fafc'; btn.style.borderColor = '#27272a';
+        });
+        b.style.background = '#10b981'; b.style.color = '#050505'; b.style.borderColor = '#10b981';
+      };
+      barra.appendChild(b);
+    }
+
+    // 3. Permite lançar visita também pelo Assistente Rápido da tela inicial
+    const procOrig = window.processarTexto;
+    window.processarTexto = function(inputId, tipo) {
+      const inp = document.getElementById(inputId);
+      const txt = inp ? inp.value.trim() : '';
+      if (txt && /^(visitei|visita|fui no|fui na)\b/i.test(txt)) {
+        const limpo = txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+/i, '');
+        const partes = limpo.split(/,| observação | obs | pediu | disse /i);
+        const cli = (partes[0] || 'Cliente Visita').trim();
+        const obs = partes.slice(1).join(' - ').trim() || txt;
+        db.visitas.unshift({ id: Date.now(), cliente: cli, data: hojeISO(), status: 'Visita de Rotina', obs });
+        if (!db.clientes.some(c => c.nome.toLowerCase() === cli.toLowerCase())) {
+          db.clientes.push({ id: Date.now() + 1, nome: cli, cidade: '', fone: '', endereco: '' });
+        }
+        inp.value = '';
+        salvarDB();
+        const fb = document.getElementById('fb-' + tipo);
+        if (fb) fb.innerText = '✅ Visita em "' + cli + '" salva!';
+        return;
+      }
+      procOrig(inputId, tipo);
+    };
+
+    renderizarTudo();
+  })();
 
 
 
