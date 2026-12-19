@@ -777,6 +777,98 @@
     renderizarTudo();
   })();
 
+  (function() {
+    if (!db.visitas) db.visitas = [];
+
+    window.ouvirVisita = function() {
+      const fb = document.getElementById('fb-vis');
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { if (fb) fb.innerText = 'Use o microfone do teclado na caixa ao lado.'; return; }
+      const r = new SR(); r.lang = 'pt-BR';
+      if (fb) fb.innerText = 'Ouvindo... Fale a visita agora';
+      r.onresult = function(e) {
+        const inp = document.getElementById('vozVis');
+        if (inp) inp.value = e.results[0][0].transcript;
+        window.processarVisitaVoz();
+      };
+      r.onerror = function() { if (fb) fb.innerText = 'Use o microfone do teclado na caixa ao lado.'; };
+      r.start();
+    };
+
+    window.processarVisitaVoz = function() {
+      const inp = document.getElementById('vozVis');
+      const fb = document.getElementById('fb-vis');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const limpo = txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+/i, '');
+      const partes = limpo.split(/,| observação | obs | pediu | disse /i);
+      const cli = (partes[0] || 'Cliente Visita').trim();
+      const obs = partes.slice(1).join(' - ').trim() || txt;
+      db.visitas.unshift({ id: Date.now(), cliente: cli, data: hojeISO(), status: 'Visita de Rotina', obs: obs });
+      if (!db.clientes.some(c => c.nome.toLowerCase() === cli.toLowerCase())) {
+        db.clientes.push({ id: Date.now() + 1, nome: cli, cidade: '', fone: '', endereco: '' });
+      }
+      inp.value = '';
+      salvarDB();
+      if (fb) fb.innerText = '✅ Visita em "' + cli + '" salva com sucesso!';
+    };
+
+    window.salvarVisita = function() {
+      const cli = document.getElementById('visCli').value.trim();
+      const data = document.getElementById('visData').value || hojeISO();
+      const status = document.getElementById('visStatus').value;
+      const obs = document.getElementById('visObs').value.trim();
+      if (!cli) return alert('Informe o nome do cliente.');
+      db.visitas.unshift({ id: Date.now(), cliente: cli, data: data, status: status, obs: obs });
+      if (!db.clientes.some(c => c.nome.toLowerCase() === cli.toLowerCase())) {
+        db.clientes.push({ id: Date.now() + 1, nome: cli, cidade: '', fone: '', endereco: '' });
+      }
+      document.getElementById('visCli').value = '';
+      document.getElementById('visObs').value = '';
+      salvarDB();
+      alert('Visita registrada!');
+    };
+
+    window.excluirVisita = function(id) {
+      if (confirm('Excluir esta visita?')) {
+        db.visitas = db.visitas.filter(v => v.id !== id);
+        salvarDB();
+      }
+    };
+
+    const renderBaseVis = window.renderizarTudo;
+    window.renderizarTudo = function() {
+      renderBaseVis();
+      const bv = (document.getElementById('buscaVisita') ? document.getElementById('buscaVisita').value : '').toLowerCase();
+      const visFilt = (db.visitas || []).filter(v => v.cliente.toLowerCase().includes(bv) || (v.obs || '').toLowerCase().includes(bv));
+      const elVis = document.getElementById('listaVisitas');
+      if (elVis) {
+        elVis.innerHTML = visFilt.length ? visFilt.map(v =>
+          '<div class="list-item"><div><span class="tag">' + v.status + '</span>' +
+          '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + v.cliente + '</div>' +
+          '<div style="font-size:13px;color:var(--muted);">📅 ' + v.data.split('-').reverse().join('/') + (v.obs ? ' • ' + v.obs : '') + '</div></div>' +
+          '<button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="excluirVisita(' + v.id + ')">X</button></div>'
+        ).join('') : '<span style="font-size:14px;color:var(--muted);">Nenhuma visita registrada ainda.</span>';
+      }
+
+      const b = document.getElementById('buscaCliente').value.toLowerCase();
+      document.getElementById('listaClientes').innerHTML = db.clientes.filter(c => c.nome.toLowerCase().includes(b)).map(c => {
+        const ultVis = (db.visitas || []).filter(v => v.cliente.toLowerCase() === c.nome.toLowerCase()).sort((a,b) => b.data.localeCompare(a.data))[0];
+        const infoVis = ultVis ? '🚗 Última visita: ' + ultVis.data.split('-').reverse().join('/') : '🚗 Nenhuma visita registrada';
+        return '<div class="list-item"><div><strong style="font-size:16px;">' + c.nome + '</strong>' +
+          '<div style="font-size:13px;color:var(--muted);">' + (c.cidade || 'Sem cidade') + (c.fone ? ' • ' + c.fone : '') + '</div>' +
+          '<div style="font-size:12px;color:#10b981;font-weight:700;margin-top:4px;">' + infoVis + '</div></div>' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+          (c.fone ? '<button class="btn btn-outline btn-sm" onclick="abrirWhatsCliente(\'' + c.fone + '\')">Whats</button>' : '') +
+          '<button class="btn btn-outline btn-sm" onclick="abrirMapaCliente(' + c.id + ')">Mapa</button>' +
+          '<div class="menu-wrap"><button class="btn-dots" onclick="toggleMenuItem(\'c' + c.id + '\')">⋮</button>' +
+          '<div id="drop-c' + c.id + '" class="drop-box">' +
+          '<button onclick="editarCliente(' + c.id + ')">✏️ Editar</button>' +
+          '<button class="del" onclick="excluirCliente(' + c.id + ')">🗑️ Excluir</button></div></div></div></div>';
+      }).join('');
+    };
+    renderizarTudo();
+  })();
 
 
 
