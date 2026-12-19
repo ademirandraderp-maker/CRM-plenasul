@@ -1323,6 +1323,83 @@
         '<input type="file" accept=".json" onchange="importarBackup(event)" style="font-size:13px;padding:8px;" />';
       tabHome.appendChild(cardBk);
     }
+    // 5. Confirmação inteligente de cliente também ao salvar Pedido (evita duplicar cliente)
+    const normP = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+    window.perguntarClientePedido = function(dadosPed) {
+      const t = normP(dadosPed.cliente);
+      const palavras = t.split(/\s+/).filter(p => p.length >= 2);
+      const parecidos = (db.clientes || []).filter(c => {
+        const nc = normP(c.nome);
+        return nc.includes(t) || t.includes(nc) || palavras.some(p => nc.includes(p));
+      });
+
+      const modal = document.getElementById('modalEdicao');
+      const titulo = document.getElementById('modalTitulo');
+      const corpo = document.getElementById('modalCorpo');
+      if (!modal) return;
+
+      window._pedPendente = dadosPed;
+      titulo.innerText = parecidos.length ? '🔍 Confirmar Cliente do Pedido' : '🆕 Novo Cliente no Pedido';
+
+      const botoes = parecidos.map(c =>
+        '<button class="btn btn-primary" style="margin-top:8px;text-align:left;justify-content:flex-start;" onclick="confirmarPedidoFinal(\'' +
+        c.nome.replace(/'/g, "\\'") + '\', false)">✅ ' + c.nome + (c.cidade ? ' (' + c.cidade + ')' : '') + '</button>'
+      ).join('');
+
+      corpo.innerHTML =
+        '<p style="font-size:14px;color:var(--muted);margin:0 0 8px;">Pedido <strong>' + dadosPed.empresa + '</strong> (' + moeda(dadosPed.valor) + ') para: <strong style="color:#fff;">"' + dadosPed.cliente + '"</strong></p>' +
+        (parecidos.length ? '<div style="font-size:13px;font-weight:700;color:#10b981;">Selecione o cliente cadastrado:</div>' + botoes : '') +
+        '<button class="btn btn-outline" style="margin-top:10px;border-color:#f59e0b;color:#fde68a;" onclick="confirmarPedidoFinal(\'' +
+        dadosPed.cliente.replace(/'/g, "\\'") + '\', true)">➕ Cadastrar "' + dadosPed.cliente + '" como novo</button>' +
+        '<button class="btn btn-outline" style="color:var(--danger);" onclick="fecharModal()">❌ Cancelar</button>';
+
+      modal.classList.add('open');
+    };
+
+    window.confirmarPedidoFinal = function(nomeFinal, criarNovo) {
+      const p = window._pedPendente;
+      if (!p) return;
+      if (criarNovo && !db.clientes.some(c => normP(c.nome) === normP(nomeFinal))) {
+        db.clientes.unshift({ id: Date.now(), nome: nomeFinal, cidade: '', fone: '', endereco: '', contato: '' });
+      }
+      p.cliente = nomeFinal;
+      db.pedidos.unshift(p);
+      fecharModal();
+      salvarDB();
+      alert('✅ Pedido salvo para ' + nomeFinal + '!');
+    };
+
+    document.addEventListener('click', function(ev) {
+      const btn = ev.target.closest('button');
+      if (btn && (btn.innerText || '').includes('Salvar Pedido')) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const empresa = document.getElementById('pedEmpresa').value;
+        const cliente = document.getElementById('pedCliente').value.trim();
+        const valor = Number(document.getElementById('pedValor').value);
+        const data = document.getElementById('pedData').value || hojeISO();
+        const dias = Number(document.getElementById('pedFollowup').value);
+        const obs = document.getElementById('pedObs').value.trim();
+        const status = document.getElementById('pedStatus') ? document.getElementById('pedStatus').value : 'Faturado';
+        if (!cliente || valor <= 0) return alert('Informe cliente e valor.');
+        const taxa = obterTaxaAtual();
+        const comissao = valor * taxa / 100;
+        let dataFollowup = null;
+        if (dias > 0) { const d = new Date(data + 'T12:00:00'); d.setDate(d.getDate() + dias); dataFollowup = d.toISOString().split('T')[0]; }
+        document.getElementById('pedCliente').value = '';
+        document.getElementById('pedValor').value = '';
+        document.getElementById('pedObs').value = '';
+        calcularPreviaComissao();
+        perguntarClientePedido({ id: Date.now(), empresa, cliente, valor, taxa, comissao, data, dataFollowup, obs, status });
+      }
+    }, true);
+
+    // 6. Registra o Modo Offline (sw.js)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  })();
 
 
 
