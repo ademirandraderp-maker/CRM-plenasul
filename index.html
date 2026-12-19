@@ -921,6 +921,203 @@
     };
     renderizarTudo();
   })();
+  (function() {
+    // Normaliza texto (tira acentos e põe em minúsculo) para comparar nomes
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+    window.buscarClienteParecido = function(termo) {
+      const t = norm(termo);
+      if (!t) return null;
+      // 1. Busca exata ignorando maiúsculas/acentos
+      let exato = db.clientes.find(c => norm(c.nome) === t);
+      if (exato) return { cliente: exato, exato: true };
+      // 2. Busca parcial (ex: "cordeiro" acha "Ferragens Cordeiro")
+      let parcial = db.clientes.find(c => norm(c.nome).includes(t) || t.includes(norm(c.nome)));
+      if (parcial) return { cliente: parcial, exato: false };
+      return null;
+    };
+
+    window.abrirConfirmacaoRegistro = function(dados) {
+      // dados = { tipo: 'visita'|'pedido', nomeDigitado, data, status, obs, empresa, valor, taxa }
+      const achado = buscarClienteParecido(dados.nomeDigitado);
+      const modal = document.getElementById('modalEdicao');
+      const titulo = document.getElementById('modalTitulo');
+      const corpo = document.getElementById('modalCorpo');
+
+      if (achado && achado.exato) {
+        // Nome já existe idêntico: salva direto sem atrapalhar
+        concluirRegistroConfirmado(dados, achado.cliente.nome, false);
+        return;
+      }
+
+      if (achado && !achado.exato) {
+        titulo.innerText = '🔍 Confirmar Cliente';
+        corpo.innerHTML =
+          '<p style="font-size:15px;margin:0 0 10px;">Você quis dizer <strong>' + achado.cliente.nome + '</strong>' +
+          (achado.cliente.cidade ? ' (' + achado.cliente.cidade + ')' : '') + '?</p>' +
+          '<label>Data do Registro</label><input type="date" id="confData" value="' + (dados.data || hojeISO()) + '" />' +
+          '<button class="btn btn-primary" id="btnConfSim">✅ Sim, usar ' + achado.cliente.nome + '</button>' +
+          '<button class="btn btn-outline" id="btnConfNovo">➕ Não, cadastrar "' + dados.nomeDigitado + '" como novo</button>' +
+          '<button class="btn btn-outline" style="color:var(--danger);" onclick="fecharModal()">Cancelar</button>';
+        modal.classList.add('open');
+        document.getElementById('btnConfSim').onclick = function() {
+          dados.data = document.getElementById('confData').value || dados.data;
+          fecharModal();
+          concluirRegistroConfirmado(dados, achado.cliente.nome, false);
+        };
+        document.getElementById('btnConfNovo').onclick = function() {
+          dados.data = document.getElementById('confData').value || dados.data;
+          fecharModal();
+          concluirRegistroConfirmado(dados, dados.nomeDigitado, true);
+        };
+      } else {
+        titulo.innerText = '🆕 Cliente Não Cadastrado';
+        corpo.innerHTML =
+          '<p style="font-size:15px;margin:0 0 10px;">O cliente <strong>"' + dados.nomeDigitado + '"</strong> ainda não está na sua carteira. Deseja cadastrar agora e salvar?</p>' +
+          '<label>Data do Registro</label><input type="date" id="confData" value="' + (dados.data || hojeISO()) + '" />' +
+          '<button class="btn btn-primary" id="btnConfCad">✅ Cadastrar e Salvar</button>' +
+          '<button class="btn btn-outline" style="color:var(--danger);" onclick="fecharModal()">❌ Cancelar</button>';
+        modal.classList.add('open');
+        document.getElementById('btnConfCad').onclick = function() {
+          dados.data = document.getElementById('confData').value || dados.data;
+          fecharModal();
+          concluirRegistroConfirmado(dados, dados.nomeDigitado, true);
+        };
+      }
+    };
+
+    window.concluirRegistroConfirmado = function(dados, nomeFinal, criarNovoCli) {
+      if (criarNovoCli) {
+        db.clientes.unshift({ id: Date.now(), nome: nomeFinal, cidade: '', fone: '', endereco: '', contato: '' });
+      }
+      if (dados.tipo === 'visita') {
+        db.visitas.unshift({ id: Date.now() + 1, cliente: nomeFinal, data: dados.data || hojeISO(), status: dados.status || 'Visita de Rotina', obs: dados.obs || '' });
+        const fb = document.getElementById('fb-vis');
+        if (fb) fb.innerText = '✅ Visita em "' + nomeFinal + '" registrada!';
+      } else if (dados.tipo === 'pedido') {
+        const comissao = dados.valor * (dados.taxa / 100);
+        db.pedidos.unshift({ id: Date.now() + 1, empresa: dados.empresa, cliente: nomeFinal, valor: dados.valor, taxa: dados.taxa, comissao: comissao, data: dados.data || hojeISO(), dataFollowup: dados.dataFollowup || null, obs: dados.obs || '', status: dados.status || 'Faturado' });
+        const fb = document.getElementById('fb-ped');
+        if (fb) fb.innerText = '✅ Pedido ' + dados.empresa + ' (' + moeda(dados.valor) + ') para "' + nomeFinal + '" salvo!';
+      }
+      salvarDB();
+    };
+
+    // Conecta a nova confirmação na Visita (Voz e Manual)
+    window.processarVisitaVoz = function() {
+      const inp = document.getElementById('vozVis');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const limpo = txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+(o\s+|a\s+|os\s+|as\s+)?/i, '').trim();
+      const partes = limpo.split(/,| observação | obs | pediu | disse /i);
+      const cli = (partes[0] || '').trim();
+      const obs = partes.slice(1).join(' - ').trim() || txt;
+      if (!cli) return;
+      inp.value = '';
+      abrirConfirmacaoRegistro({ tipo: 'visita', nomeDigitado: cli, data: hojeISO(), status: 'Visita de Rotina', obs: obs });
+    };
+
+    window.salvarVisita = function() {
+      const cli = document.getElementById('visCli').value.trim();
+      const data = document.getElementById('visData').value || hojeISO();
+      const status = document.getElementById('visStatus').value;
+      const obs = document.getElementById('visObs').value.trim();
+      if (!cli) return alert('Informe o nome do cliente.');
+      document.getElementById('visCli').value = '';
+      document.getElementById('visObs').value = '';
+      abrirConfirmacaoRegistro({ tipo: 'visita', nomeDigitado: cli, data: data, status: status, obs: obs });
+    };
+
+    // Atalho rápido "Visitei Hoje" direto na lista de Clientes
+    window.visitarAgora = function(id) {
+      const c = db.clientes.find(x => x.id === id);
+      if (!c) return;
+      abrirConfirmacaoRegistro({ tipo: 'visita', nomeDigitado: c.nome, data: hojeISO(), status: 'Visita de Rotina', obs: 'Visita rápida pela carteira' });
+    };
+
+    // Adiciona campo "Comprador / Contato" na edição de Cliente
+    const edCliOrig = window.editarCliente;
+    window.editarCliente = function(id) {
+      edCliOrig(id);
+      const c = db.clientes.find(x => x.id === id);
+      const corpo = document.getElementById('modalCorpo');
+      if (c && corpo && !document.getElementById('edCliContato')) {
+        const divC = document.createElement('div');
+        divC.innerHTML = '<label>Comprador / Contato</label><input type="text" id="edCliContato" value="' + (c.contato || '').replace(/"/g,'&quot;') + '" placeholder="Ex: João (Compras)" />';
+        corpo.insertBefore(divC, corpo.lastElementChild);
+      }
+    };
+    const salvEdCliOrig = window.salvarEdicaoCliente;
+    window.salvarEdicaoCliente = function(id) {
+      const contVal = document.getElementById('edCliContato') ? document.getElementById('edCliContato').value.trim() : '';
+      salvEdCliOrig(id);
+      const c = db.clientes.find(x => x.id === id);
+      if (c) { c.contato = contVal; salvarDB(); }
+    };
+
+    // Seletor de Mês na tela Resumo (para conferir comissões do mês atual ou anterior)
+    const kpiVendasEl = document.getElementById('kpiVendas');
+    if (kpiVendasEl && !document.getElementById('filtroMesResumo')) {
+      const cardRes = kpiVendasEl.closest('.card');
+      const h2 = cardRes ? cardRes.querySelector('h2') : null;
+      if (h2) {
+        const selMes = document.createElement('input');
+        selMes.type = 'month';
+        selMes.id = 'filtroMesResumo';
+        selMes.value = hojeISO().slice(0, 7);
+        selMes.style.cssText = 'width:auto;padding:5px 8px;font-size:13px;font-weight:700;';
+        selMes.onchange = renderizarTudo;
+        h2.appendChild(selMes);
+      }
+    }
+
+    const renderSuper = window.renderizarTudo;
+    window.renderizarTudo = function() {
+      renderSuper();
+
+      // Recalcula o Resumo usando o mês selecionado no filtro
+      const mesSel = document.getElementById('filtroMesResumo') ? document.getElementById('filtroMesResumo').value : hojeISO().slice(0, 7);
+      const pMes = db.pedidos.filter(p => p.data.startsWith(mesSel) && (p.status || 'Faturado') !== 'Orçamento');
+      const dMes = db.despesas.filter(d => d.data.startsWith(mesSel));
+      const tV = pMes.reduce((s, p) => s + p.valor, 0);
+      const tC = pMes.reduce((s, p) => s + p.comissao, 0);
+      const tD = dMes.reduce((s, d) => s + d.valor, 0);
+
+      document.getElementById('kpiVendas').innerText = moeda(tV);
+      document.getElementById('kpiComissao').innerText = moeda(tC);
+      document.getElementById('kpiDespesas').innerText = moeda(tD);
+      document.getElementById('kpiLiquido').innerText = moeda(tC - tD);
+
+      document.getElementById('resumoEmpresas').innerHTML = ['Metais Perola', '3F Fechaduras', 'Metalúrgica Loth', 'Altrônic'].map(e => {
+        const l = pMes.filter(p => p.empresa === e);
+        return '<div class="list-item"><div><strong>' + e + '</strong><br><span style="color:var(--muted);font-size:13px;">' + moeda(l.reduce((s, p) => s + p.valor, 0)) + '</span></div><strong style="color:var(--success);font-size:16px;">' + moeda(l.reduce((s, p) => s + p.comissao, 0)) + '</strong></div>';
+      }).join('');
+
+      // Atualiza lista de Clientes com Comprador + botão "Visitei"
+      const b = document.getElementById('buscaCliente').value.toLowerCase();
+      let clis = db.clientes.filter(c => c.nome.toLowerCase().includes(b) || (c.cidade || '').toLowerCase().includes(b) || (c.contato || '').toLowerCase().includes(b));
+      if (window.filtrarInativos30 && window.diasSemAtendimento) clis = clis.filter(c => diasSemAtendimento(c.nome) >= 30);
+
+      document.getElementById('listaClientes').innerHTML = clis.map(c => {
+        const ultVis = (db.visitas || []).filter(v => norm(v.cliente) === norm(c.nome)).sort((a, b) => b.data.localeCompare(a.data))[0];
+        const infoVis = ultVis ? '🚗 Última visita: ' + ultVis.data.split('-').reverse().join('/') : '🚗 Nenhuma visita';
+        return '<div class="list-item"><div><strong style="font-size:16px;">' + c.nome + '</strong>' +
+          (c.contato ? ' <span style="font-size:12px;color:#38bdf8;font-weight:700;">(' + c.contato + ')</span>' : '') +
+          '<div style="font-size:13px;color:var(--muted);">' + (c.cidade || 'Sem cidade') + (c.fone ? ' • ' + c.fone : '') + '</div>' +
+          '<div style="font-size:12px;color:#10b981;font-weight:700;margin-top:4px;">' + infoVis + '</div></div>' +
+          '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;">' +
+          '<button class="btn btn-outline btn-sm" style="border-color:#10b981;color:#10b981;" onclick="visitarAgora(' + c.id + ')">🚗 Visitei</button>' +
+          (c.fone ? '<button class="btn btn-outline btn-sm" onclick="abrirWhatsCliente(\'' + c.fone + '\')">Whats</button>' : '') +
+          '<button class="btn btn-outline btn-sm" onclick="abrirMapaCliente(' + c.id + ')">Mapa</button>' +
+          '<div class="menu-wrap"><button class="btn-dots" onclick="toggleMenuItem(\'c' + c.id + '\')">⋮</button>' +
+          '<div id="drop-c' + c.id + '" class="drop-box">' +
+          '<button onclick="editarCliente(' + c.id + ')">✏️ Editar</button>' +
+          '<button class="del" onclick="excluirCliente(' + c.id + ')">🗑️ Excluir</button></div></div></div></div>';
+      }).join('');
+    };
+    renderizarTudo();
+  })();
+
 
 
 
