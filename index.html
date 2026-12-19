@@ -527,6 +527,176 @@
       window.open(u.toString(), '_blank');
     }
   }, true);
+  (function() {
+    // 1. Campo de Status no formulário de Novo Pedido
+    const pedObs = document.getElementById('pedObs');
+    if (pedObs && !document.getElementById('pedStatus')) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = '<label>Status do Pedido</label><select id="pedStatus">' +
+        '<option value="Faturado">🟢 Faturado / Fechado</option>' +
+        '<option value="Enviado">🔵 Enviado à Fábrica</option>' +
+        '<option value="Orçamento">🟡 Orçamento em Negociação</option></select>';
+      pedObs.parentNode.insertBefore(wrap, pedObs);
+    }
+
+    // Intercepta salvarPedido para gravar o status escolhido
+    const salvarPedOrig = window.salvarPedido;
+    window.salvarPedido = function() {
+      const st = document.getElementById('pedStatus') ? document.getElementById('pedStatus').value : 'Faturado';
+      const qtdAntes = db.pedidos.length;
+      salvarPedOrig();
+      if (db.pedidos.length > qtdAntes) {
+        db.pedidos[0].status = st;
+        salvarDB();
+      }
+    };
+
+    // Adiciona Status dentro da janela de Editar Pedido
+    const editarPedOrig = window.editarPedido;
+    window.editarPedido = function(id) {
+      editarPedOrig(id);
+      const p = db.pedidos.find(x => x.id === id);
+      const corpo = document.getElementById('modalCorpo');
+      if (p && corpo && !document.getElementById('edPedStatus')) {
+        const stAtual = p.status || 'Faturado';
+        const divSt = document.createElement('div');
+        divSt.innerHTML = '<label>Status do Pedido</label><select id="edPedStatus">' +
+          '<option value="Faturado" ' + (stAtual==='Faturado'?'selected':'') + '>🟢 Faturado / Fechado</option>' +
+          '<option value="Enviado" ' + (stAtual==='Enviado'?'selected':'') + '>🔵 Enviado à Fábrica</option>' +
+          '<option value="Orçamento" ' + (stAtual==='Orçamento'?'selected':'') + '>🟡 Orçamento em Negociação</option></select>';
+        corpo.insertBefore(divSt, corpo.lastElementChild);
+      }
+    };
+
+    const salvarEdPedOrig = window.salvarEdicaoPedido;
+    window.salvarEdicaoPedido = function(id) {
+      const stVal = document.getElementById('edPedStatus') ? document.getElementById('edPedStatus').value : 'Faturado';
+      salvarEdPedOrig(id);
+      const p = db.pedidos.find(x => x.id === id);
+      if (p) { p.status = stVal; salvarDB(); }
+    };
+
+    // 2. Filtro de Clientes +30 dias sem visita na aba Clientes
+    window.filtrarInativos30 = false;
+    const buscaCli = document.getElementById('buscaCliente');
+    if (buscaCli && !document.getElementById('btnFiltro30')) {
+      const btn30 = document.createElement('button');
+      btn30.id = 'btnFiltro30';
+      btn30.className = 'btn btn-outline';
+      btn30.style.cssText = 'margin-top:0;margin-bottom:10px;border-color:#f59e0b;color:#fde68a;';
+      btn30.innerText = '⚠️ Mostrar só clientes +30 dias sem visita';
+      btn30.onclick = function() {
+        window.filtrarInativos30 = !window.filtrarInativos30;
+        btn30.style.background = window.filtrarInativos30 ? '#f59e0b' : 'var(--input)';
+        btn30.style.color = window.filtrarInativos30 ? '#050505' : '#fde68a';
+        btn30.innerText = window.filtrarInativos30 ? '✅ Mostrando +30 dias (Toque p/ ver todos)' : '⚠️ Mostrar só clientes +30 dias sem visita';
+        renderizarTudo();
+      };
+      buscaCli.parentNode.insertBefore(btn30, buscaCli.nextSibling);
+    }
+
+    window.diasSemAtendimento = function(nomeCli) {
+      const datas = [
+        ...(db.visitas || []).filter(v => v.cliente.toLowerCase() === nomeCli.toLowerCase()).map(v => v.data),
+        ...(db.pedidos || []).filter(p => p.cliente.toLowerCase() === nomeCli.toLowerCase()).map(p => p.data)
+      ].sort((a, b) => b.localeCompare(a));
+      if (!datas.length) return 999;
+      const diff = Math.floor((new Date(hojeISO() + 'T12:00:00') - new Date(datas[0] + 'T12:00:00')) / 86400000);
+      return diff;
+    };
+
+    // 3. Bloco de Resumo Geral de Visitas, Orçamentos e Inativos na aba Home
+    const tabHome = document.getElementById('tab-home');
+    if (tabHome && !document.getElementById('cardResumoGeral')) {
+      const cardGeral = document.createElement('div');
+      cardGeral.id = 'cardResumoGeral';
+      cardGeral.className = 'card';
+      cardGeral.innerHTML = '<h2>📌 Visão Geral da Carteira</h2>' +
+        '<div class="grid-2" style="margin-bottom:10px;">' +
+        '<div class="kpi"><span>Visitas no Mês</span><strong id="kpiVisitasMes">0</strong></div>' +
+        '<div class="kpi" style="border-color:#f59e0b;"><span>Orçamentos Abertos</span><strong id="kpiOrcamentos" style="color:#fbbf24;">R$ 0,00</strong></div>' +
+        '</div>' +
+        '<div id="resumoInativosBox"></div>';
+      tabHome.insertBefore(cardGeral, tabHome.children[2]);
+    }
+
+    const renderAnterior = window.renderizarTudo;
+    window.renderizarTudo = function() {
+      renderAnterior();
+
+      const mes = hojeISO().slice(0, 7);
+      const visMes = (db.visitas || []).filter(v => v.data.startsWith(mes)).length;
+      const orcs = (db.pedidos || []).filter(p => p.status === 'Orçamento');
+      const totOrc = orcs.reduce((s, p) => s + p.valor, 0);
+
+      if (document.getElementById('kpiVisitasMes')) document.getElementById('kpiVisitasMes').innerText = visMes + ' visitas';
+      if (document.getElementById('kpiOrcamentos')) document.getElementById('kpiOrcamentos').innerText = moeda(totOrc) + ' (' + orcs.length + ')';
+
+      // Lista os clientes inativos (+30 dias) direto no Resumo
+      const inativos = (db.clientes || []).map(c => ({ ...c, dias: diasSemAtendimento(c.nome) }))
+        .filter(c => c.dias >= 30).sort((a, b) => b.dias - a.dias);
+
+      const boxInat = document.getElementById('resumoInativosBox');
+      if (boxInat) {
+        boxInat.innerHTML = inativos.length
+          ? '<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:6px 0;">⚠️ Clientes +30 dias sem visita (' + inativos.length + '):</div>' +
+            inativos.slice(0, 5).map(c =>
+              '<div class="list-item" style="padding:8px 0;"><div><strong>' + c.nome + '</strong>' +
+              '<div style="font-size:12px;color:#fca5a5;">' + (c.dias >= 999 ? 'Nunca visitado' : c.dias + ' dias parado') + (c.cidade ? ' • ' + c.cidade : '') + '</div></div>' +
+              '<div style="display:flex;gap:4px;">' +
+              (c.fone ? '<button class="btn btn-outline btn-sm" onclick="abrirWhatsCliente(\'' + c.fone + '\')">Whats</button>' : '') +
+              '<button class="btn btn-outline btn-sm" onclick="abrirMapaCliente(' + c.id + ')">Mapa</button></div></div>'
+            ).join('')
+          : '<div style="font-size:13px;color:var(--success);font-weight:700;">✅ Toda a carteira foi atendida nos últimos 30 dias!</div>';
+      }
+
+      // Atualiza Pedidos com selo de Status
+      const filtro = document.getElementById('filtroEmpresa').value;
+      const pFilt = filtro === 'TODAS' ? db.pedidos : db.pedidos.filter(p => p.empresa === filtro);
+      document.getElementById('listaPedidos').innerHTML = pFilt.map(p => {
+        const st = p.status || 'Faturado';
+        const corSt = st === 'Orçamento' ? '#fbbf24' : (st === 'Enviado' ? '#38bdf8' : '#22c55e');
+        return '<div class="list-item"><div><span class="tag">' + p.empresa + ' (' + p.taxa + '%)</span> ' +
+          '<span style="font-size:11px;font-weight:800;color:' + corSt + ';margin-left:4px;">● ' + st + '</span>' +
+          '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + p.cliente + '</div>' +
+          '<div style="font-size:13px;color:var(--muted);">' + p.data.split('-').reverse().join('/') + ' • ' + moeda(p.valor) + (p.obs ? ' • ' + p.obs : '') + '</div></div>' +
+          '<div style="text-align:right;display:flex;align-items:center;gap:8px;">' +
+          '<div><strong style="color:var(--success);font-size:16px;">' + moeda(p.comissao) + '</strong><br>' +
+          '<button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="enviarPedidoWhatsApp(' + p.id + ')">Whats</button></div>' +
+          '<div class="menu-wrap"><button class="btn-dots" onclick="toggleMenuItem(\'p' + p.id + '\')">⋮</button>' +
+          '<div id="drop-p' + p.id + '" class="drop-box">' +
+          '<button onclick="editarPedido(' + p.id + ')">✏️ Editar</button>' +
+          '<button class="del" onclick="excluirPedido(' + p.id + ')">🗑️ Excluir</button></div></div></div></div>';
+      }).join('');
+
+      // Atualiza Clientes aplicando o filtro +30 dias se ativado
+      const b = document.getElementById('buscaCliente').value.toLowerCase();
+      let clis = db.clientes.filter(c => c.nome.toLowerCase().includes(b) || (c.cidade || '').toLowerCase().includes(b));
+      if (window.filtrarInativos30) clis = clis.filter(c => diasSemAtendimento(c.nome) >= 30);
+
+      document.getElementById('listaClientes').innerHTML = clis.map(c => {
+        const dias = diasSemAtendimento(c.nome);
+        const todasVis = (db.visitas || []).filter(v => v.cliente.toLowerCase() === c.nome.toLowerCase()).sort((a,b) => b.data.localeCompare(a.data));
+        const ultVis = todasVis[0];
+        const avisoDias = dias >= 30 ? ' <span style="color:#fbbf24;">(' + (dias >= 999 ? 'Sem visita' : dias + 'd atrás') + ')</span>' : '';
+        const infoHist = (ultVis ? '🚗 Última visita: ' + ultVis.data.split('-').reverse().join('/') : '🚗 Nenhuma visita') + avisoDias;
+
+        return '<div class="list-item"><div><strong style="font-size:16px;">' + c.nome + '</strong>' +
+          '<div style="font-size:13px;color:var(--muted);">' + (c.cidade || 'Sem cidade') + (c.fone ? ' • ' + c.fone : '') + '</div>' +
+          '<div style="font-size:12px;color:#10b981;font-weight:700;margin-top:4px;">' + infoHist + '</div></div>' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+          (c.fone ? '<button class="btn btn-outline btn-sm" onclick="abrirWhatsCliente(\'' + c.fone + '\')">Whats</button>' : '') +
+          '<button class="btn btn-outline btn-sm" onclick="abrirMapaCliente(' + c.id + ')">Mapa</button>' +
+          '<div class="menu-wrap"><button class="btn-dots" onclick="toggleMenuItem(\'c' + c.id + '\')">⋮</button>' +
+          '<div id="drop-c' + c.id + '" class="drop-box">' +
+          '<button onclick="editarCliente(' + c.id + ')">✏️ Editar</button>' +
+          '<button class="del" onclick="excluirCliente(' + c.id + ')">🗑️ Excluir</button></div></div></div></div>';
+      }).join('');
+    };
+    renderizarTudo();
+  })();
+
+
 
 
 
