@@ -1210,6 +1210,37 @@
       }
     }, true);
   })();
+  (function() {
+    // 1. Limpa visitas duplicadas (mesmo cliente + mesma data) que já tenham sido salvas
+    if (db.visitas && db.visitas.length) {
+      const vistas = new Set();
+      db.visitas = db.visitas.filter(v => {
+        const chave = v.cliente.toLowerCase().trim() + '|' + v.data;
+        if (vistas.has(chave)) return false;
+        vistas.add(chave);
+        return true;
+      });
+      localStorage.setItem('rep_crm_db', JSON.stringify(db));
+    }
+
+    // 2. Trava anti-duplicidade: impede salvar duas visitas iguais em menos de 2 segundos
+    let ultimaChaveVis = '';
+    let ultimoTempoVis = 0;
+
+    const origUnshift = db.visitas.unshift.bind(db.visitas);
+    db.visitas.unshift = function(item) {
+      const agora = Date.now();
+      const chave = (item.cliente || '').toLowerCase().trim() + '|' + (item.data || '');
+      if (chave === ultimaChaveVis && (agora - ultimoTempoVis) < 2000) {
+        return db.visitas.length;
+      }
+      ultimaChaveVis = chave;
+      ultimoTempoVis = agora;
+      return origUnshift(item);
+    };
+
+    renderizarTudo();
+  })();
 
 
 
