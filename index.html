@@ -1117,6 +1117,99 @@
     };
     renderizarTudo();
   })();
+  (function() {
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+    function acharSemelhantes(termo) {
+      const t = norm(termo);
+      if (!t) return [];
+      const palavras = t.split(/\s+/).filter(p => p.length >= 2);
+      return (db.clientes || []).filter(c => {
+        const nc = norm(c.nome);
+        return nc.includes(t) || t.includes(nc) || palavras.some(p => nc.includes(p));
+      });
+    }
+
+    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+      const parecidos = acharSemelhantes(nomeDigitado);
+      const modal = document.getElementById('modalEdicao');
+      const titulo = document.getElementById('modalTitulo');
+      const corpo = document.getElementById('modalCorpo');
+
+      if (!modal || !titulo || !corpo) return;
+
+      titulo.innerText = parecidos.length ? '🔍 Confirmar Cliente da Visita' : '🆕 Novo Cliente na Carteira';
+
+      let botoesParecidos = parecidos.map(c =>
+        '<button class="btn btn-primary" style="margin-top:8px;text-align:left;justify-content:flex-start;" onclick="confirmarVisitaFinal(\'' +
+        c.nome.replace(/'/g, "\\'") + '\', false)">✅ ' + c.nome + (c.cidade ? ' (' + c.cidade + ')' : '') + '</button>'
+      ).join('');
+
+      window._visitaPendente = { data: data || hojeISO(), status: status || 'Visita de Rotina', obs: obs || '' };
+
+      corpo.innerHTML =
+        '<p style="font-size:14px;color:var(--muted);margin:0 0 8px;">Você informou: <strong style="color:#fff;">"' + nomeDigitado + '"</strong></p>' +
+        '<label>Data da Visita</label><input type="date" id="confVisData" value="' + (data || hojeISO()) + '" style="margin-bottom:8px;" />' +
+        (parecidos.length ? '<div style="font-size:13px;font-weight:700;color:#10b981;margin-top:6px;">Toque no cliente cadastrado:</div>' + botoesParecidos : '') +
+        '<button class="btn btn-outline" style="margin-top:10px;border-color:#f59e0b;color:#fde68a;" onclick="confirmarVisitaFinal(\'' +
+        nomeDigitado.replace(/'/g, "\\'") + '\', true)">➕ Cadastrar "' + nomeDigitado + '" como novo</button>' +
+        '<button class="btn btn-outline" style="color:var(--danger);" onclick="fecharModal()">❌ Cancelar</button>';
+
+      modal.classList.add('open');
+    };
+
+    window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
+      const dataFinal = document.getElementById('confVisData') ? document.getElementById('confVisData').value : window._visitaPendente.data;
+      if (criarNovo && !db.clientes.some(c => norm(c.nome) === norm(nomeEscolhido))) {
+        db.clientes.unshift({ id: Date.now(), nome: nomeEscolhido, cidade: '', fone: '', endereco: '', contato: '' });
+      }
+      db.visitas.unshift({
+        id: Date.now() + 1,
+        cliente: nomeEscolhido,
+        data: dataFinal || hojeISO(),
+        status: window._visitaPendente.status,
+        obs: window._visitaPendente.obs
+      });
+      fecharModal();
+      salvarDB();
+      const fb = document.getElementById('fb-vis');
+      if (fb) fb.innerText = '✅ Visita em "' + nomeEscolhido + '" registrada!';
+    };
+
+    // Intercepta o clique no botão "Salvar Visita" e "OK" da aba Visitas
+    document.addEventListener('click', function(ev) {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const txtBtn = btn.innerText || '';
+
+      if (txtBtn.includes('Salvar Visita')) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const cli = document.getElementById('visCli').value.trim();
+        const data = document.getElementById('visData').value || hojeISO();
+        const status = document.getElementById('visStatus').value;
+        const obs = document.getElementById('visObs').value.trim();
+        if (!cli) return alert('Informe o nome do cliente.');
+        document.getElementById('visCli').value = '';
+        document.getElementById('visObs').value = '';
+        perguntarClienteVisita(cli, data, status, obs);
+      }
+
+      if (btn.closest('#tab-visitas') && txtBtn.trim() === 'OK') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const inp = document.getElementById('vozVis');
+        const txt = inp ? inp.value.trim() : '';
+        if (!txt) return;
+        const limpo = txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+(o\s+|a\s+|os\s+|as\s+)?/i, '').trim();
+        const partes = limpo.split(/,| observação | obs | pediu | disse /i);
+        const cli = (partes[0] || '').trim();
+        const obs = partes.slice(1).join(' - ').trim() || txt;
+        inp.value = '';
+        perguntarClienteVisita(cli, hojeISO(), 'Visita de Rotina', obs);
+      }
+    }, true);
+  })();
 
 
 
