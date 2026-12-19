@@ -869,6 +869,58 @@
     };
     renderizarTudo();
   })();
+  (function() {
+    const limparNomeCli = txt => txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+(o\s+|a\s+|os\s+|as\s+)?/i, '').trim();
+
+    window.processarVisitaVoz = function() {
+      const inp = document.getElementById('vozVis');
+      const fb = document.getElementById('fb-vis');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const partes = limparNomeCli(txt).split(/,| observação | obs | pediu | disse /i);
+      const cli = (partes[0] || 'Cliente Visita').trim();
+      const obs = partes.slice(1).join(' - ').trim() || txt;
+      db.visitas.unshift({ id: Date.now(), cliente: cli, data: hojeISO(), status: 'Visita de Rotina', obs: obs });
+      if (!db.clientes.some(c => c.nome.toLowerCase() === cli.toLowerCase())) {
+        db.clientes.push({ id: Date.now() + 1, nome: cli, cidade: '', fone: '', endereco: '' });
+      }
+      inp.value = '';
+      salvarDB();
+      if (fb) fb.innerText = '✅ Visita em "' + cli + '" salva com sucesso!';
+    };
+
+    const renderFinal = window.renderizarTudo;
+    window.renderizarTudo = function() {
+      renderFinal();
+      const mes = hojeISO().slice(0, 7);
+      const visMes = (db.visitas || []).filter(v => v.data.startsWith(mes)).length;
+      if (document.getElementById('kpiVisitasMes')) document.getElementById('kpiVisitasMes').innerText = visMes + ' visitas';
+
+      const inativos = (db.clientes || []).map(c => {
+        const datas = [
+          ...(db.visitas || []).filter(v => v.cliente.toLowerCase().includes(c.nome.toLowerCase()) || c.nome.toLowerCase().includes(v.cliente.toLowerCase())).map(v => v.data),
+          ...(db.pedidos || []).filter(p => p.cliente.toLowerCase().includes(c.nome.toLowerCase())).map(p => p.data)
+        ].sort((a, b) => b.localeCompare(a));
+        const dias = datas.length ? Math.floor((new Date(hojeISO() + 'T12:00:00') - new Date(datas[0] + 'T12:00:00')) / 86400000) : 999;
+        return { ...c, dias };
+      }).filter(c => c.dias >= 30).sort((a, b) => b.dias - a.dias);
+
+      const boxInat = document.getElementById('resumoInativosBox');
+      if (boxInat) {
+        boxInat.innerHTML = inativos.length
+          ? '<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:6px 0;">⚠️ Clientes +30 dias sem visita (' + inativos.length + '):</div>' +
+            inativos.slice(0, 5).map(c =>
+              '<div class="list-item" style="padding:8px 0;"><div><strong>' + c.nome + '</strong>' +
+              '<div style="font-size:12px;color:#fca5a5;">' + (c.dias >= 999 ? 'Nunca visitado' : c.dias + ' dias parado') + (c.cidade ? ' • ' + c.cidade : '') + '</div></div>' +
+              '<div style="display:flex;gap:4px;">' +
+              (c.fone ? '<button class="btn btn-outline btn-sm" onclick="abrirWhatsCliente(\'' + c.fone + '\')">Whats</button>' : '') +
+              '<button class="btn btn-outline btn-sm" onclick="abrirMapaCliente(' + c.id + ')">Mapa</button></div></div>'
+            ).join('')
+          : '<div style="font-size:13px;color:var(--success);font-weight:700;">✅ Toda a carteira foi atendida nos últimos 30 dias!</div>';
+      }
+    };
+    renderizarTudo();
+  })();
 
 
 
