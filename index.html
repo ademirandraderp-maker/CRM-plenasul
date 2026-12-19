@@ -1464,6 +1464,79 @@
       localStorage.setItem('crm_ultimo_lembrete_bk', String(Date.now()));
     }
   })();
+  (function() {
+    // 1. Cria o cartão de Importação em Massa na aba Clientes
+    const tabCli = document.getElementById('tab-clientes');
+    if (tabCli && !document.getElementById('cardImportarCli')) {
+      const cardImp = document.createElement('div');
+      cardImp.id = 'cardImportarCli';
+      cardImp.className = 'card';
+      cardImp.innerHTML = '<h2>📊 Importar Carteira via Planilha (.csv)</h2>' +
+        '<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Baixe o modelo, preencha seus clientes no Excel ou Planilhas Google e importe todos de uma vez:</p>' +
+        '<button class="btn btn-outline" onclick="baixarModeloClientesCSV()">⬇️ Baixar Planilha Modelo (.csv)</button>' +
+        '<label style="margin-top:12px;">📥 Selecionar Arquivo .csv Preenchido</label>' +
+        '<input type="file" accept=".csv,text/csv" onchange="importarClientesCSV(event)" style="font-size:13px;padding:8px;" />';
+      tabCli.appendChild(cardImp);
+    }
+
+    // 2. Gera e baixa o arquivo modelo pronto para o Excel brasileiro (separado por ;)
+    window.baixarModeloClientesCSV = function() {
+      const conteudo = '\uFEFFNome;Cidade;WhatsApp;Endereco;Comprador\n' +
+        'Ferragens Exemplo Ltda;Contenda;41999998888;Rua Principal 120 Centro;João Silva\n' +
+        'Construtora Modelo;Campo Largo;41988887777;Av Brasil 450;Maria Souza\n';
+      const blob = new Blob([conteudo], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'modelo-importacao-clientes.csv';
+      a.click();
+    };
+
+    // 3. Lê o .csv e importa evitando duplicados
+    window.importarClientesCSV = function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const texto = ev.target.result;
+        const linhas = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (linhas.length < 2) {
+          alert('A planilha parece vazia. Preencha pelo menos uma linha abaixo do cabeçalho.');
+          return;
+        }
+
+        const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const separador = linhas[0].includes(';') ? ';' : ',';
+        let adicionados = 0;
+        let pulados = 0;
+
+        for (let i = 1; i < linhas.length; i++) {
+          const cols = linhas[i].split(separador).map(c => c.replace(/^"|"$/g, '').trim());
+          const nome = cols[0];
+          if (!nome) continue;
+
+          if (db.clientes.some(c => norm(c.nome) === norm(nome))) {
+            pulados++;
+            continue;
+          }
+
+          db.clientes.push({
+            id: Date.now() + i,
+            nome: nome,
+            cidade: cols[1] || '',
+            fone: (cols[2] || '').replace(/\D/g, ''),
+            endereco: cols[3] || '',
+            contato: cols[4] || ''
+          });
+          adicionados++;
+        }
+
+        salvarDB();
+        e.target.value = '';
+        alert('✅ Importação concluída!\n• ' + adicionados + ' clientes novos adicionados\n• ' + pulados + ' já existiam e foram mantidos');
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+  })();
 
 
 
