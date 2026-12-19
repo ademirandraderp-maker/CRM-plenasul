@@ -521,7 +521,7 @@
       const busca = c ? ([c.endereco, c.cidade].filter(Boolean).join(', ') || c.nome) : nome;
       const u = new URL(window.location.href);
       u.protocol = 'https:';
-      u.hostname = 'https://google.com';
+      u.hostname = 'google.com';
       u.pathname = '/maps/search/';
       u.search = '?api=1&query=' + encodeURIComponent(busca);
       window.open(u.toString(), '_blank');
