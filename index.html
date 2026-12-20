@@ -1537,6 +1537,154 @@
       reader.readAsText(file, 'UTF-8');
     };
   })();
+  (function() {
+    if (!db.agendamentos) db.agendamentos = [];
+
+    // 1. Adiciona o bloco de Agendar Próxima Visita na aba Visitas
+    const tabVis = document.getElementById('tab-visitas');
+    if (tabVis && !document.getElementById('cardAgendarVisita')) {
+      const cardAg = document.createElement('div');
+      cardAg.id = 'cardAgendarVisita';
+      cardAg.className = 'card';
+      cardAg.style.borderColor = '#38bdf8';
+      cardAg.innerHTML = '<h2 style="color:#38bdf8;">📅 Agendar Próxima Visita</h2>' +
+        '<label>Cliente</label><input type="text" id="agCli" list="listaClientesDatalist" placeholder="Nome do cliente ou loja" />' +
+        '<div class="grid-2"><div><label>Data Agendada</label><input type="date" id="agData" value="' + hojeISO() + '" /></div>' +
+        '<div><label>Horário</label><input type="time" id="agHora" value="09:00" /></div></div>' +
+        '<label>Objetivo / Lembrete</label><input type="text" id="agObs" placeholder="Ex: Levar amostra 3F, fechar orçamento..." />' +
+        '<div class="grid-2"><button class="btn btn-primary" onclick="salvarAgendamento(false)">💾 Só Agendar no App</button>' +
+        '<button class="btn btn-outline" style="border-color:#38bdf8;color:#38bdf8;" onclick="salvarAgendamento(true)">📅 Salvar + Google Agenda</button></div>' +
+        '<div id="listaAgendamentos" style="margin-top:12px;"></div>';
+      tabVis.insertBefore(cardAg, tabVis.children[1]);
+    }
+
+    // 2. Card de Próximas Visitas Agendadas na tela inicial (Resumo)
+    const tabHome = document.getElementById('tab-home');
+    if (tabHome && !document.getElementById('cardAgendaHome')) {
+      const cardHomeAg = document.createElement('div');
+      cardHomeAg.id = 'cardAgendaHome';
+      cardHomeAg.className = 'card';
+      cardHomeAg.innerHTML = '<h2>📅 Próximas Visitas Agendadas</h2><div id="resumoAgendaHome"></div>';
+      tabHome.insertBefore(cardHomeAg, tabHome.children[2]);
+    }
+
+    // 3. Abre o Google Agenda já preenchido com endereço do cliente, data e hora
+    window.enviarParaGoogleAgenda = function(ag) {
+      const c = (db.clientes || []).find(x => x.nome.toLowerCase() === ag.cliente.toLowerCase());
+      const local = c ? [c.endereco, c.cidade].filter(Boolean).join(', ') : '';
+      const dtLimpa = (ag.data || hojeISO()).replace(/-/g, '');
+      const partsHora = (ag.hora || '09:00').split(':');
+      const hh = String(partsHora[0] || '09').padStart(2, '0');
+      const mm = String(partsHora[1] || '00').padStart(2, '0');
+      const hhFim = String((Number(hh) + 1) % 24).padStart(2, '0');
+      const datasGCal = dtLimpa + 'T' + hh + mm + '00/' + dtLimpa + 'T' + hhFim + mm + '00';
+
+      const titulo = 'Visita Comercial: ' + ag.cliente;
+      const detalhes = (ag.obs ? ag.obs + '\n' : '') + (c && c.contato ? 'Contato: ' + c.contato + '\n' : '') + 'Registrado via CRM Representação';
+
+      const u = new URL(window.location.href);
+      u.protocol = 'https:';
+      u.hostname = ['calendar', 'google', 'com'].join('.');
+      u.pathname = '/calendar/render';
+      u.search = '?action=TEMPLATE&text=' + encodeURIComponent(titulo) +
+        '&dates=' + datasGCal +
+        '&details=' + encodeURIComponent(detalhes) +
+        (local ? '&location=' + encodeURIComponent(local) : '');
+      window.open(u.toString(), '_blank');
+    };
+
+    window.abrirAgendaPorId = function(id) {
+      const ag = (db.agendamentos || []).find(x => x.id === id);
+      if (ag) enviarParaGoogleAgenda(ag);
+    };
+
+    window.salvarAgendamento = function(abrirGoogle) {
+      const cli = document.getElementById('agCli').value.trim();
+      const data = document.getElementById('agData').value || hojeISO();
+      const hora = document.getElementById('agHora').value || '09:00';
+      const obs = document.getElementById('agObs').value.trim();
+      if (!cli) return alert('Informe o cliente para agendar.');
+
+      const novoAg = { id: Date.now(), cliente: cli, data: data, hora: hora, obs: obs };
+      db.agendamentos.push(novoAg);
+      db.agendamentos.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+
+      if (!db.clientes.some(c => c.nome.toLowerCase() === cli.toLowerCase())) {
+        db.clientes.push({ id: Date.now() + 1, nome: cli, cidade: '', fone: '', endereco: '', contato: '' });
+      }
+
+      document.getElementById('agCli').value = '';
+      document.getElementById('agObs').value = '';
+      salvarDB();
+
+      if (abrirGoogle) {
+        enviarParaGoogleAgenda(novoAg);
+      } else {
+        alert('✅ Visita agendada para ' + data.split('-').reverse().join('/') + ' às ' + hora + '!');
+      }
+    };
+
+    // Marca a visita agendada como realizada e joga direto para o histórico de visitas
+    window.concluirAgendamento = function(id) {
+      const ag = (db.agendamentos || []).find(x => x.id === id);
+      if (!ag) return;
+      db.visitas.unshift({
+        id: Date.now(),
+        cliente: ag.cliente,
+        data: hojeISO(),
+        status: 'Visita Agendada Realizada',
+        obs: ag.obs || 'Visita cumprida conforme agenda'
+      });
+      db.agendamentos = db.agendamentos.filter(x => x.id !== id);
+      salvarDB();
+      alert('✅ Visita em "' + ag.cliente + '" concluída e salva no histórico!');
+    };
+
+    window.excluirAgendamento = function(id) {
+      if (confirm('Cancelar este agendamento?')) {
+        db.agendamentos = db.agendamentos.filter(x => x.id !== id);
+        salvarDB();
+      }
+    };
+
+    // Atualiza o Backup para incluir os agendamentos
+    const expBkOrig = window.exportarBackup;
+    window.exportarBackup = function() {
+      localStorage.setItem('rep_crm_db', JSON.stringify(db));
+      expBkOrig();
+    };
+
+    const renderComAgenda = window.renderizarTudo;
+    window.renderizarTudo = function() {
+      renderComAgenda();
+      const lista = (db.agendamentos || []).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+      const hoje = hojeISO();
+
+      const htmlItens = lista.length ? lista.map(ag => {
+        const atrasado = ag.data < hoje;
+        const ehHoje = ag.data === hoje;
+        const corData = atrasado ? '#ef4444' : (ehHoje ? '#10b981' : '#38bdf8');
+        const labelData = ehHoje ? 'HOJE' : ag.data.split('-').reverse().join('/');
+        return '<div class="list-item"><div>' +
+          '<span class="tag" style="background:rgba(56,189,248,0.15);color:' + corData + ';">📅 ' + labelData + ' às ' + ag.hora + '</span>' +
+          '<div style="font-weight:800;font-size:16px;margin-top:4px;">' + ag.cliente + '</div>' +
+          (ag.obs ? '<div style="font-size:13px;color:var(--muted);">' + ag.obs + '</div>' : '') + '</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' +
+          '<button class="btn btn-outline btn-sm" style="border-color:#38bdf8;color:#38bdf8;" onclick="abrirAgendaPorId(' + ag.id + ')">📅 Agenda</button>' +
+          '<button class="btn btn-outline btn-sm" style="border-color:#22c55e;color:#22c55e;" onclick="concluirAgendamento(' + ag.id + ')">✅ Feita</button>' +
+          '<button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="excluirAgendamento(' + ag.id + ')">X</button></div></div>';
+      }).join('') : '<span style="font-size:13px;color:var(--muted);">Nenhuma visita futura agendada.</span>';
+
+      const elVisAg = document.getElementById('listaAgendamentos');
+      if (elVisAg) elVisAg.innerHTML = htmlItens;
+
+      const elHomeAg = document.getElementById('resumoAgendaHome');
+      if (elHomeAg) elHomeAg.innerHTML = htmlItens;
+    };
+
+    renderizarTudo();
+  })();
+
 
 
 
