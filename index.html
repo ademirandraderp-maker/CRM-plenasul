@@ -1686,7 +1686,7 @@
   })();
 
   (function() {
-    const GOOGLE_CLIENT_ID = 'COLE_SEU_CLIENT_ID_AQUI';
+    const GOOGLE_CLIENT_ID = '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com';
     const SCOPES = 'https://googleapis.com';
     let tokenClient = null;
     let googleAccessToken = null;
@@ -1697,7 +1697,7 @@
     s.async = true;
     s.defer = true;
     s.onload = () => {
-      if (window.google && GOOGLE_CLIENT_ID !== 'COLE_SEU_CLIENT_ID_AQUI') {
+      if (window.google && GOOGLE_CLIENT_ID !== '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com') {
         tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: GOOGLE_CLIENT_ID,
           scope: SCOPES,
