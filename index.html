@@ -1685,6 +1685,84 @@
     renderizarTudo();
   })();
 
+  (function() {
+    const GOOGLE_CLIENT_ID = 'COLE_SEU_CLIENT_ID_AQUI';
+    const SCOPES = 'https://googleapis.com';
+    let tokenClient = null;
+    let googleAccessToken = null;
+
+    // Carrega a biblioteca oficial de autenticação do Google
+    const s = document.createElement('script');
+    s.src = 'https://google.com';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => {
+      if (window.google && GOOGLE_CLIENT_ID !== 'COLE_SEU_CLIENT_ID_AQUI') {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID,
+          scope: SCOPES,
+          callback: () => {}
+        });
+      }
+    };
+    document.head.appendChild(s);
+
+    // Grava o evento direto na sua Google Agenda com um clique
+    window.enviarParaGoogleAgenda = function(ag) {
+      if (!tokenClient || GOOGLE_CLIENT_ID === '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com') {
+        alert('Aguarde 2 segundos para carregar o Google ou confira seu Client ID.');
+        return;
+      }
+
+      const gravarEventoNaAPI = async (token) => {
+        const c = (db.clientes || []).find(x => x.nome.toLowerCase() === ag.cliente.toLowerCase());
+        const local = c ? [c.endereco, c.cidade].filter(Boolean).join(', ') : '';
+        const dt = ag.data || hojeISO();
+        const parts = (ag.hora || '09:00').split(':');
+        const hh = String(parts[0] || '09').padStart(2, '0');
+        const mm = String(parts[1] || '00').padStart(2, '0');
+        const hhFim = String((Number(hh) + 1) % 24).padStart(2, '0');
+
+        const evento = {
+          summary: 'Visita Comercial: ' + ag.cliente,
+          location: local,
+          description: (ag.obs ? ag.obs + '\n' : '') + (c && c.contato ? 'Contato: ' + c.contato + '\n' : '') + 'Registrado via CRM',
+          start: { dateTime: dt + 'T' + hh + ':' + mm + ':00-03:00', timeZone: 'America/Sao_Paulo' },
+          end: { dateTime: dt + 'T' + hhFim + ':' + mm + ':00-03:00', timeZone: 'America/Sao_Paulo' }
+        };
+
+        try {
+          const resp = await fetch('https://googleapis.com', {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(evento)
+          });
+          if (resp.ok) {
+            alert('✅ Visita gravada direto no seu Google Agenda!');
+          } else {
+            googleAccessToken = null;
+            alert('Erro ao gravar na agenda. Toque em 📅 Agenda novamente.');
+          }
+        } catch (err) {
+          alert('Sem conexão para sincronizar com o Google Agenda agora.');
+        }
+      };
+
+      if (googleAccessToken) {
+        gravarEventoNaAPI(googleAccessToken);
+      } else {
+        tokenClient.callback = (resp) => {
+          if (resp.error) return;
+          googleAccessToken = resp.access_token;
+          gravarEventoNaAPI(googleAccessToken);
+        };
+        tokenClient.requestAccessToken({ prompt: 'consent' });
+      }
+    };
+  })();
 
 
 
