@@ -1740,6 +1740,7 @@
             },
             body: JSON.stringify(evento)
           });
+        
           if (resp.ok) {
             alert('✅ Visita gravada direto no seu Google Agenda!');
           } else {
@@ -1762,7 +1763,7 @@
         tokenClient.requestAccessToken({ prompt: 'consent' });
       }
     };
-  })();
+  })();  
 
 
 
