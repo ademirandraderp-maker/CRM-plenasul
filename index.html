@@ -1970,6 +1970,24 @@
     else alert('Permita pop-ups para gerar o PDF.');
   };
 })();
+(function() {
+  var origPDF = window.gerarRelatorioPDF;
+  window.gerarRelatorioPDF = function() {
+    var origOpen = window.open;
+    window.open = function(u, t) {
+      var w = origOpen.apply(this, arguments);
+      if (w) {
+        var origWrite = w.document.write.bind(w.document);
+        w.document.write = function(html) {
+          origWrite(html.replace('color:#0f172a', 'color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact'));
+        };
+      }
+      window.open = origOpen;
+      return w;
+    };
+    origPDF();
+  };
+})();
 
 
 
