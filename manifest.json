@@ -1,6 +1,8 @@
 {
+  "id": "/CRM-plenasul/",
   "name": "CRM PlenaSul",
   "short_name": "PlenaSul",
+  "description": "Sistema de controle de visitas, pedidos, clientes e comissoes.",
   "start_url": "/CRM-plenasul/index.html",
   "scope": "/CRM-plenasul/",
   "display": "standalone",
@@ -8,9 +10,10 @@
   "theme_color": "#10b981",
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "https://githubassets.com",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
