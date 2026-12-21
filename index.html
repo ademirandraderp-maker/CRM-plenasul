@@ -1809,6 +1809,32 @@
   };
   renderizarTudo();
 })();
+(function() {
+  var h = new Date(), chaveMes = h.getFullYear() + '-' + (h.getMonth() + 1);
+  if (localStorage.getItem('bk_mes_ok') !== chaveMes) {
+    var th = document.getElementById('tab-home');
+    if (th && !document.getElementById('avisoBkMensal')) {
+      var dv = document.createElement('div');
+      dv.id = 'avisoBkMensal';
+      dv.style.cssText = 'background:#064e3b;border:1px solid #10b981;border-radius:14px;padding:14px;margin-bottom:12px;';
+      dv.innerHTML = '<strong style="color:#34d399;">Backup Mensal (' + chaveMes + '):</strong> Deseja salvar e substituir o backup no Google Drive?<div class="grid-2" style="margin-top:8px;"><button class="btn btn-primary" style="margin-top:0;" onclick="enviarBkDrive(\'' + chaveMes + '\')">Sim, Enviar p/ Drive</button><button class="btn btn-outline" style="margin-top:0;" onclick="adiarBkMensal(\'' + chaveMes + '\')">Depois</button></div>';
+      th.insertBefore(dv, th.firstChild);
+    }
+  }
+  window.adiarBkMensal = function(cm) {
+    localStorage.setItem('bk_mes_ok', cm);
+    var el = document.getElementById('avisoBkMensal'); if (el) el.remove();
+  };
+  window.enviarBkDrive = async function(cm) {
+    adiarBkMensal(cm);
+    var dados = JSON.stringify({ db: db, auth: localStorage.getItem('rep_crm_auth_v1') });
+    var arq = new File([dados], 'backup-plenasul.json', { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [arq] })) {
+      try { await navigator.share({ files: [arq], title: 'Backup CRM PlenaSul' }); return; } catch (e) {}
+    }
+    exportarBackup();
+  };
+})();
 
 
 
