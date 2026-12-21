@@ -1835,6 +1835,39 @@
     exportarBackup();
   };
 })();
+(function() {
+  var th = document.getElementById('tab-home');
+  if (!th || document.getElementById('cardConsultaCliente')) return;
+  var cc = document.createElement('div');
+  cc.id = 'cardConsultaCliente';
+  cc.className = 'card';
+  cc.innerHTML = '<h2>🔍 Consulta Rapida de Cliente</h2><div style="display:flex;gap:6px;"><input id="inpConsultaCli" list="listaClientesDatalist" placeholder="Ex: Quando visitei Silva?" style="flex:1;" /><button class="btn btn-primary" style="width:auto;margin-top:0;padding:0 14px;" onclick="responderConsulta()">Ver</button></div><div id="respConsultaCli" style="margin-top:10px;font-size:14px;line-height:1.5;"></div>';
+  th.insertBefore(cc, th.children[1]);
+  window.responderConsulta = function() {
+    var raw = document.getElementById('inpConsultaCli').value.trim();
+    var box = document.getElementById('respConsultaCli');
+    if (!raw) return;
+    var limpo = raw.toLowerCase().replace(/\b(quando|que|eu|visitei|o|a|cliente|loja|fez|a|ultima|vez|comprou|pedido|compra|de|do|da|em|no|na|qual|foi|\?)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    var termo = limpo || raw.toLowerCase();
+    var vis = (db.visitas || []).filter(function(v) { return (v.cliente || '').toLowerCase().indexOf(termo) !== -1; }).sort(function(a, b) { return (b.data || '').localeCompare(a.data || ''); });
+    var peds = (db.pedidos || []).filter(function(p) { return (p.cliente || '').toLowerCase().indexOf(termo) !== -1; }).sort(function(a, b) { return (b.data || '').localeCompare(a.data || ''); });
+    if (!vis.length && !peds.length) {
+      box.innerHTML = '<span style="color:#f59e0b;">Nenhum registro encontrado para "<b>' + termo + '</b>".</span>';
+      return;
+    }
+
+    var html = '';
+    if (vis.length) {
+      var u = vis[0], d1 = Math.max(0, Math.floor((new Date() - new Date(u.data + 'T12:00:00')) / 86400000));
+      html += '<div style="margin-bottom:6px;">📍 <b>Ultima visita (' + u.cliente + '):</b> ' + u.data.split('-').reverse().join('/') + ' <span style="color:#38bdf8;">(ha ' + d1 + ' dias)</span>' + (u.obs ? '<br><span style="color:#94a3b8;">Obs: ' + u.obs + '</span>' : '') + '</div>';
+    }
+    if (peds.length) {
+      var p = peds[0], d2 = Math.max(0, Math.floor((new Date() - new Date(p.data + 'T12:00:00')) / 86400000));
+      html += '<div>💰 <b>Ultimo pedido (' + p.cliente + '):</b> ' + p.data.split('-').reverse().join('/') + ' <span style="color:#10b981;">(ha ' + d2 + ' dias)</span> — ' + p.empresa + ' (R$ ' + Number(p.valor || 0).toFixed(2).replace('.', ',') + ')</div>';
+    }
+    box.innerHTML = html;
+  };
+})();
 
 
 
