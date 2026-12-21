@@ -1868,7 +1868,49 @@
     box.innerHTML = html;
   };
 })();
+(function() {
+  var st = document.createElement('style');
+  st.id = 'estiloTemasPro';
+  document.head.appendChild(st);
+  var h = document.querySelector('header');
+  if (h && !document.getElementById('selTemaApp')) {
+    var sel = document.createElement('select');
+    sel.id = 'selTemaApp';
+    sel.style.cssText = 'width:auto;padding:5px 8px;font-size:12px;border-radius:10px;font-weight:700;margin-right:6px;';
+    sel.innerHTML = '<option value="t1">Tema 1: Esmeralda</option><option value="t2">Tema 2: Claro Sol</option><option value="t3">Tema 3: Laranja</option>';
+    sel.onchange = function() { aplicarTemaPro(this.value); };
+    var btnSair = document.getElementById('btnLockApp');
+    if (btnSair) h.insertBefore(sel, btnSair); else h.appendChild(sel);
+  }
+  var temasCSS = {
+    t1: 'body{background:#0b1120!important;color:#f1f5f9!important}header{background:#0f172a!important}.card{background:#131c31!important;border:1px solid #1e293b!important;border-radius:16px!important}.kpi,input,select{background:#0f172a!important;border:1px solid #334155!important;color:#fff!important;border-radius:12px!important}.btn-primary{background:linear-gradient(135deg,#10b981,#059669)!important;border-radius:12px!important}nav button.active{background:rgba(16,185,129,.2)!important;color:#34d399!important;border-radius:12px!important}',
+    t2: 'body{background:#f1f5f9!important;color:#0f172a!important}header{background:#0f294a!important;color:#fff!important}.card{background:#fff!important;border:1px solid #cbd5e1!important;border-radius:16px!important;box-shadow:0 4px 12px rgba(0,0,0,.06)}.kpi,input,select{background:#f8fafc!important;border:1px solid #cbd5e1!important;color:#0f172a!important;border-radius:12px!important}.btn-primary{background:#2563eb!important;color:#fff!important;border-radius:12px!important}nav{background:#fff!important}nav button{color:#475569!important}nav button.active{background:#2563eb!important;color:#fff!important;border-radius:12px!important}',
+    t3: 'body{background:#18181b!important;color:#fafafa!important}header{background:#27272a!important}.card{background:#27272a!important;border:1px solid #3f3f46!important;border-radius:18px!important}.kpi,input,select{background:#18181b!important;border:1px solid #3f3f46!important;color:#fff!important;border-radius:12px!important}.btn-primary{background:#f97316!important;color:#fff!important;border-radius:12px!important}nav button.active{background:#f97316!important;color:#fff!important;border-radius:14px!important}#tab-home .grid-2 .kpi:first-child{grid-column:1/-1;border-color:#f97316!important}'
+  };
 
+  window.aplicarTemaPro = function(id) {
+    document.getElementById('estiloTemasPro').innerHTML = temasCSS[id] || temasCSS.t1;
+    localStorage.setItem('crm_tema_ativo', id);
+    var s = document.getElementById('selTemaApp'); if (s) s.value = id;
+  };
+  aplicarTemaPro(localStorage.getItem('crm_tema_ativo') || 't1');
+
+  var x0 = null, y0 = null;
+  document.addEventListener('touchstart', function(e) {
+    if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }
+  }, { passive: true });
+  document.addEventListener('touchend', function(e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      var btns = Array.prototype.slice.call(document.querySelectorAll('nav button'));
+      var idx = btns.findIndex(function(b) { return b.classList.contains('active'); });
+      if (dx < 0 && idx < btns.length - 1) btns[idx + 1].click();
+      if (dx > 0 && idx > 0) btns[idx - 1].click();
+    }
+  }, { passive: true });
+})();
 
 
 
