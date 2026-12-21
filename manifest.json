@@ -1,0 +1,16 @@
+{
+  "name": "CRM PlenaSul",
+  "short_name": "PlenaSul",
+  "start_url": "/CRM-plenasul/index.html",
+  "scope": "/CRM-plenasul/",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
