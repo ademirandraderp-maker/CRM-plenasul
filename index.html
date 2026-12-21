@@ -1927,6 +1927,49 @@
     }
   }, { passive: true });
 })();
+(function() {
+  var th = document.getElementById('tab-home');
+  if (!th || document.getElementById('cardRelatorioGeral')) return;
+  var cr = document.createElement('div');
+  cr.id = 'cardRelatorioGeral';
+  cr.className = 'card';
+  cr.innerHTML = '<h2>Relatorio Geral Completo</h2><p style="font-size:13px;opacity:.8;margin-bottom:8px;">Exporte todo o historico de vendas, comissoes, visitas e despesas:</p><div class="grid-2"><button class="btn btn-primary" style="margin-top:0;" onclick="gerarRelatorioExcel()">Baixar Excel (.csv)</button><button class="btn btn-outline" style="margin-top:0;" onclick="gerarRelatorioPDF()">Gerar PDF / Imprimir</button></div>';
+  th.appendChild(cr);
+  window.gerarRelatorioExcel = function() {
+    var csv = '\uFEFFRELATORIO GERAL - CRM PLENASUL\n\n';
+    csv += '=== PEDIDOS E COMISSOES ===\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
+    (db.pedidos || []).forEach(function(p) {
+      csv += [p.data, p.cliente, p.empresa, String(p.valor || 0).replace('.', ','), String(p.comissao || 0).replace('.', ','), p.status || ''].join(';') + '\n';
+    });
+    csv += '\n=== VISITAS E ATENDIMENTOS ===\nData;Cliente;Observacoes\n';
+    (db.visitas || []).forEach(function(v) {
+      csv += [v.data, v.cliente, (v.obs || '').replace(/;/g, ',')].join(';') + '\n';
+    });
+    csv += '\n=== DESPESAS ===\nData;Categoria;Descricao;Valor\n';
+    (db.despesas || []).forEach(function(d) {
+      csv += [d.data, d.categoria || '', (d.desc || '').replace(/;/g, ','), String(d.valor || 0).replace('.', ',')].join(';') + '\n';
+    });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'relatorio-plenasul.csv';
+    a.click();
+  };
+  window.gerarRelatorioPDF = function() {
+    var f = function(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); };
+    var peds = db.pedidos || [], vis = db.visitas || [], desp = db.despesas || [];
+    var totV = peds.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
+    var totC = peds.reduce(function(s, x) { return s + Number(x.comissao || 0); }, 0);
+    var totD = desp.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
+    var h = '<html><head><title>Relatorio PlenaSul</title><style>body{font-family:sans-serif;padding:20px;color:#0f172a}h1{color:#059669;border-bottom:2px solid #10b981;padding-bottom:6px}h2{background:#0f172a;color:#fff;padding:8px 12px;border-radius:6px;font-size:15px;margin-top:22px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#f1f5f9}.res{display:flex;gap:10px;margin:12px 0}.box{flex:1;border:1px solid #10b981;border-radius:8px;padding:10px;background:#ecfdf5}</style></head><body>';
+    h += '<h1>Relatorio Geral - CRM PlenaSul</h1><div class="res"><div class="box"><b>Vendas:</b> ' + f(totV) + '</div><div class="box"><b>Comissoes:</b> ' + f(totC) + '</div><div class="box"><b>Despesas:</b> ' + f(totD) + '</div><div class="box"><b>Liquido:</b> ' + f(totC - totD) + '</div></div>';
+    h += '<h2>1. Pedidos e Comissoes (' + peds.length + ')</h2><table><tr><th>Data</th><th>Cliente</th><th>Representada</th><th>Valor</th><th>Comissao</th><th>Status</th></tr>' + peds.map(function(p) { return '<tr><td>' + p.data + '</td><td>' + p.cliente + '</td><td>' + p.empresa + '</td><td>' + f(p.valor) + '</td><td>' + f(p.comissao) + '</td><td>' + (p.status || '') + '</td></tr>'; }).join('') + '</table>';
+    h += '<h2>2. Visitas e Atendimentos (' + vis.length + ')</h2><table><tr><th>Data</th><th>Cliente</th><th>Observacoes</th></tr>' + vis.map(function(v) { return '<tr><td>' + v.data + '</td><td>' + v.cliente + '</td><td>' + (v.obs || '') + '</td></tr>'; }).join('') + '</table>';
+    h += '<h2>3. Despesas (' + desp.length + ')</h2><table><tr><th>Data</th><th>Categoria</th><th>Descricao</th><th>Valor</th></tr>' + desp.map(function(d) { return '<tr><td>' + d.data + '</td><td>' + (d.categoria || '') + '</td><td>' + (d.desc || '') + '</td><td>' + f(d.valor) + '</td></tr>'; }).join('') + '</table></body></html>';
+    var w = window.open('', '_blank');
+    if (w) { w.document.write(h); w.document.close(); setTimeout(function() { w.print(); }, 400); }
+    else alert('Permita pop-ups para gerar o PDF.');
+  };
+})();
 
 
 
