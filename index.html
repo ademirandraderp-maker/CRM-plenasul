@@ -1684,86 +1684,129 @@
 
     renderizarTudo();
   })();
-
-  (function() {
-    const GOOGLE_CLIENT_ID = '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com';
-    const SCOPES = 'https://googleapis.com';
-    let tokenClient = null;
-    let googleAccessToken = null;
-
-    // Carrega a biblioteca oficial de autenticação do Google
-    const s = document.createElement('script');
-    s.src = 'https://google.com';
-    s.async = true;
-    s.defer = true;
-    s.onload = () => {
-      if (window.google && GOOGLE_CLIENT_ID !== '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com') {
-        tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: SCOPES,
-          callback: () => {}
-        });
-      }
-    };
-    document.head.appendChild(s);
-
-    // Grava o evento direto na sua Google Agenda com um clique
-    window.enviarParaGoogleAgenda = function(ag) {
-      if (!tokenClient || GOOGLE_CLIENT_ID === '303553717248-ujk7r7dmrdr28eb9ut8253ppn77mprs7.apps.googleusercontent.com') {
-        alert('Aguarde 2 segundos para carregar o Google ou confira seu Client ID.');
-        return;
-      }
-
-      const gravarEventoNaAPI = async (token) => {
-        const c = (db.clientes || []).find(x => x.nome.toLowerCase() === ag.cliente.toLowerCase());
-        const local = c ? [c.endereco, c.cidade].filter(Boolean).join(', ') : '';
-        const dt = ag.data || hojeISO();
-        const parts = (ag.hora || '09:00').split(':');
-        const hh = String(parts[0] || '09').padStart(2, '0');
-        const mm = String(parts[1] || '00').padStart(2, '0');
-        const hhFim = String((Number(hh) + 1) % 24).padStart(2, '0');
-
-        const evento = {
-          summary: 'Visita Comercial: ' + ag.cliente,
-          location: local,
-          description: (ag.obs ? ag.obs + '\n' : '') + (c && c.contato ? 'Contato: ' + c.contato + '\n' : '') + 'Registrado via CRM',
-          start: { dateTime: dt + 'T' + hh + ':' + mm + ':00-03:00', timeZone: 'America/Sao_Paulo' },
-          end: { dateTime: dt + 'T' + hhFim + ':' + mm + ':00-03:00', timeZone: 'America/Sao_Paulo' }
-        };
-
-        try {
-          const resp = await fetch('https://googleapis.com', {
-            method: 'POST',
-            headers: {
-              'Authorization': 'Bearer ' + token,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(evento)
-          });
-        
-          if (resp.ok) {
-            alert('✅ Visita gravada direto no seu Google Agenda!');
-          } else {
-            googleAccessToken = null;
-            alert('Erro ao gravar na agenda. Toque em 📅 Agenda novamente.');
-          }
-        } catch (err) {
-          alert('Sem conexão para sincronizar com o Google Agenda agora.');
-        }
+(function() {
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(function(){});
+  }
+  var tabDesp = document.getElementById('tab-despesas');
+  if (tabDesp) {
+    var cards = tabDesp.querySelectorAll('.card');
+    var cardBackup = cards[cards.length - 1];
+    if (cardBackup && !document.getElementById('btnBackupWhats')) להי {
+      var btnWpp = document.createElement('button');
+      btnWpp.id = 'btnBackupWhats';
+      btnWpp.className = 'btn btn-primary';
+      btnWpp.style.marginTop = '8px';
+      btnWpp.innerText = '📲 Enviar Backup no WhatsApp';
+      btnWpp.onclick = function() {
+        var msg = 'BACKUP GESTAO REP - Pedidos: ' + (db.pedidos || []).length + ' | Clientes: ' + (db.clientes || []).length;
+        exportarBackup();
+        window.open('https://whatsapp.com' + encodeURIComponent(msg), '_blank');
       };
+      cardBackup.insertBefore(btnWpp, cardBackup.children[1]);
+    }
+  }
+})();
+(function() {
+  var AK = 'rep_crm_auth_v1', SK = 'rep_crm_unlocked';
+  var h = document.querySelector('header');
+  if (h && !document.getElementById('btnLockApp')) {
+    var b = document.createElement('button');
+    b.id = 'btnLockApp';
+    b.innerText = 'Sair';
+    b.style.cssText = 'background:#1c1c22;border:1px solid #3f3f46;color:#fff;padding:6px 10px;border-radius:10px;font-size:12px;font-weight:800;';
+    b.onclick = function() { localStorage.removeItem(SK); abrirLogin(true); };
+    h.appendChild(b);
+  }
+  window.abrirLogin = function(forcar) {
+    var s = JSON.parse(localStorage.getItem(AK) || 'null');
+    if (s && s.auto && localStorage.getItem(SK) === '1' && !forcar) return;
+    var t = document.getElementById('telaLoginCRM');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'telaLoginCRM';
+      t.style.cssText = 'position:fixed;inset:0;background:#050505;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;';
+      document.body.appendChild(t);
+    }
+    var box = '<div style="background:#121216;border:1px solid #27272a;border-radius:16px;padding:20px;width:100%;max-width:380px;">';
 
-      if (googleAccessToken) {
-        gravarEventoNaAPI(googleAccessToken);
-      } else {
-        tokenClient.callback = (resp) => {
-          if (resp.error) return;
-          googleAccessToken = resp.access_token;
-          gravarEventoNaAPI(googleAccessToken);
+      if (!s) {
+      t.innerHTML = box + '<h2 style="color:#10b981;text-align:center;">Criar Acesso</h2><label>Usuario</label><input id="cU" /><label>Senha</label><input type="password" id="cP" /><button class="btn btn-primary" onclick="cadOk()">Salvar e Entrar</button></div>';
+    } else {
+      t.innerHTML = box + '<h2 style="color:#10b981;text-align:center;">Acesso Protegido</h2><label>Usuario</label><input id="lU" value="' + s.u + '" /><label>Senha</label><input type="password" id="lP" value="' + s.p + '" /><button class="btn btn-primary" onclick="logOk()">Entrar</button></div>';
+    }
+    t.style.display = 'flex';
+  };
+
+  window.cadOk = function() {
+    var u = document.getElementById('cU').value.trim(), p = document.getElementById('cP').value.trim();
+    if (!u || !p) return alert('Preencha usuario e senha');
+    localStorage.setItem(AK, JSON.stringify({ u: u, p: p, auto: true }));
+    localStorage.setItem(SK, '1');
+    document.getElementById('telaLoginCRM').style.display = 'none';
+  };
+  window.logOk = function() {
+    var s = JSON.parse(localStorage.getItem(AK) || 'null');
+    if (s && document.getElementById('lU').value.trim().toLowerCase() === s.u.toLowerCase() && document.getElementById('lP').value.trim() === s.p) {
+      localStorage.setItem(SK, '1');
+      document.getElementById('telaLoginCRM').style.display = 'none';
+    } else alert('Usuario ou senha incorretos');
+  };
+  abrirLogin(false);
+})();
+(function() {
+  var tv = document.getElementById('tab-visitas');
+  if (!tv || document.getElementById('cardAnexosAudio')) return;
+  if (!db.notasMidia) db.notasMidia = [];
+  var cm = document.createElement('div');
+  cm.id = 'cardAnexosAudio';
+  cm.className = 'card';
+  cm.innerHTML = '<h2>Notas de Audio e Anexos</h2><input id="midiaTitulo" placeholder="Titulo ou Cliente" style="margin-bottom:8px;" /><div class="grid-2"><button class="btn btn-voice" id="btnGravarNota" style="margin-top:0;" onclick="gravarNota()">Gravar Audio</button><label class="btn btn-outline" style="margin-top:0;text-align:center;">Anexar Arq<input type="file" accept="image/*,.pdf" style="display:none;" onchange="anexarArq(event)" /></label></div><div id="stGrav" style="font-size:13px;color:#10b981;margin-top:8px;"></div><div id="listaNotasMidia" style="margin-top:10px;"></div>';
+  tv.appendChild(cm);
+  var mRec = null, chunks = [];
+  window.gravarNota = async function() {
+    var btn = document.getElementById('btnGravarNota'), st = document.getElementById('stGrav');
+    if (mRec && mRec.state === 'recording') { mRec.stop(); btn.innerText = 'Gravar Audio'; return; }
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mRec = new MediaRecorder(stream); chunks = [];
+      mRec.ondataavailable = function(e) { chunks.push(e.data); };
+      mRec.onstop = function() {
+        stream.getTracks().forEach(function(t) { t.stop(); });
+        var rd = new FileReader();
+        rd.onloadend = function() {
+          var tit = document.getElementById('midiaTitulo').value.trim() || 'Nota Voz';
+          db.notasMidia.unshift({ id: Date.now(), tipo: 'audio', titulo: tit, data: hojeISO(), conteudo: rd.result });
+          document.getElementById('midiaTitulo').value = ''; st.innerText = 'Audio salvo!'; salvarDB();
         };
-        tokenClient.requestAccessToken({ prompt: 'consent' });
-      }
+        rd.readAsDataURL(new Blob(chunks, { type: 'audio/webm' }));
+      };
+      mRec.start(); btn.innerText = 'Parar e Salvar'; st.innerText = 'Gravando...';
+    } catch (e) { st.innerText = 'Permita o microfone no navegador/app.'; }
+  };
+  window.anexarArq = function(ev) {
+    var f = ev.target.files[0]; if (!f) return;
+    if (f.size > 2097152) return alert('Arquivo maior que 2MB.');
+    var rd = new FileReader();
+    rd.onloadend = function() {
+      var tit = document.getElementById('midiaTitulo').value.trim() || f.name;
+      db.notasMidia.unshift({ id: Date.now(), tipo: 'arq', titulo: tit, nome: f.name, data: hojeISO(), conteudo: rd.result });
+      document.getElementById('midiaTitulo').value = ''; ev.target.value = ''; salvarDB(); alert('Anexado!');
     };
-  })();  
+    rd.readAsDataURL(f);
+  };
+  window.delMidia = function(id) { if (confirm('Excluir?')) { db.notasMidia = db.notasMidia.filter(function(x) { return x.id !== id; }); salvarDB(); } };
+  var rBase = window.renderizarTudo;
+  window.renderizarTudo = function() {
+    rBase();
+    var bx = document.getElementById('listaNotasMidia'); if (!bx) return;
+    bx.innerHTML = (db.notasMidia || []).map(function(m) {
+      var mid = m.tipo === 'audio' ? '<audio controls src="' + m.conteudo + '" style="width:100%;height:36px;"></audio>' : '<a href="' + m.conteudo + '" download="' + (m.nome || 'anexo') + '" class="btn btn-outline btn-sm">Baixar ' + (m.nome || 'Arquivo') + '</a>';
+      return '<div class="list-item" style="flex-direction:column;gap:6px;"><div style="display:flex;justify-content:space-between;width:100%;"><strong>' + m.titulo + '</strong><button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="delMidia(' + m.id + ')">X</button></div>' + mid + '</div>';
+    }).join('');
+  };
+  renderizarTudo();
+})();
 
 
 
