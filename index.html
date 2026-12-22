@@ -1989,11 +1989,93 @@
   };
 })();
 
+<script translate="no">
+(function() {
+  var urlCrmNuvem = 'https:' + '//controle-financeiro-fami-c394f-default-rtdb.firebaseio' + '.com/crm_plenasul.json';
 
+  var modal = document.createElement('div');
+  modal.id = 'modalCrmNuvem';
+  modal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:10000;align-items:center;justify-content:center;padding:20px;';
+  modal.innerHTML =
+    '<div style="background:#1e293b;color:#fff;width:100%;max-width:340px;border-radius:20px;padding:20px;border:1px solid #334155;text-align:center;font-family:sans-serif;">' +
+      '<div style="font-size:32px;margin-bottom:6px;">☁️</div>' +
+      '<h3 style="margin:0 0 6px;font-size:18px;">Backup Automático CRM</h3>' +
+      '<p id="txtStatusCrmNuvem" style="font-size:13px;color:#94a3b8;margin:0 0 16px;">Sincronizado automaticamente na nuvem</p>' +
+      '<button id="btnCrmUp" style="width:100%;padding:13px;border:none;border-radius:12px;background:#22c55e;color:#052e16;font-weight:800;font-size:15px;margin-bottom:10px;cursor:pointer;">⬆️ Salvar na Nuvem Agora</button>' +
+      '<button id="btnCrmDown" style="width:100%;padding:13px;border:1px solid #38bdf8;border-radius:12px;background:#0f172a;color:#38bdf8;font-weight:700;font-size:15px;margin-bottom:10px;cursor:pointer;">⬇️ Puxar Backup da Nuvem</button>' +
+      '<button onclick="document.getElementById(\'modalCrmNuvem\').style.display=\'none\'" style="width:100%;padding:10px;border:none;border-radius:12px;background:transparent;color:#94a3b8;font-size:14px;cursor:pointer;">Fechar</button>' +
+    '</div>';
+  document.body.appendChild(modal);
 
+  var btn = document.createElement('button');
+  btn.id = 'btnCrmNuvemStatus';
+  btn.innerText = '☁️ Nuvem';
+  btn.style.cssText = 'position:fixed;top:12px;right:12px;z-index:9999;background:#1e293b;color:#4ade80;border:1px solid #22c55e;padding:6px 12px;border-radius:99px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.4);';
+  btn.onclick = function() { modal.style.display = 'flex'; };
+  document.body.appendChild(btn);
 
+  document.getElementById('btnCrmUp').onclick = function() {
+    modal.style.display = 'none';
+    enviarCrmNuvem(true);
+  };
+  document.getElementById('btnCrmDown').onclick = function() {
+    modal.style.display = 'none';
+    restaurarCrmNuvem(true);
+  };
 
+  function coletarDadosLocais() {
+    var pacote = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) {
+        pacote[k] = localStorage.getItem(k);
+      }
+    }
+    return pacote;
+  }
 
+  function enviarCrmNuvem(avisar) {
+    var dados = coletarDadosLocais();
+    if (!Object.keys(dados).length) { if (avisar) alert('Ainda não há dados cadastrados neste celular.'); return; }
+    btn.innerText = '🔄 Salvando...';
+    fetch(urlCrmNuvem, { method: 'PUT', body: JSON.stringify(dados) })
+      .then(function(r) {
+        btn.innerText = r.ok ? '☁️ Nuvem OK' : '⚠️ Erro ' + r.status;
+        document.getElementById('txtStatusCrmNuvem').innerText = r.ok ? 'Último envio: ' + new Date().toLocaleTimeString('pt-BR') : 'Erro ao salvar';
+        if (avisar) alert(r.ok ? '✅ Backup salvo na nuvem com sucesso!' : 'Erro ao salvar: ' + r.status);
+      }).catch(function() { btn.innerText = '📡 Offline'; if (avisar) alert('Sem internet no momento.'); });
+  }
+
+  function restaurarCrmNuvem(forcar) {
+    btn.innerText = '🔄 Buscando...';
+    fetch(urlCrmNuvem).then(function(r) { return r.json(); }).then(function(remoto) {
+      if (remoto && typeof remoto === 'object' && !remoto.error && Object.keys(remoto).length) {
+        var atual = JSON.stringify(coletarDadosLocais());
+        var novo = JSON.stringify(remoto);
+        if (forcar || atual === '{}' || atual !== novo) {
+          Object.keys(remoto).forEach(function(k) { localStorage.setItem(k, remoto[k]); });
+          btn.innerText = '☁️ Nuvem OK';
+          if (forcar) { alert('✅ Backup da nuvem restaurado! A tela vai atualizar.'); location.reload(); }
+          else if (atual === '{}') { location.reload(); }
+        } else { btn.innerText = '☁️ Nuvem OK'; }
+      } else {
+        enviarCrmNuvem(forcar);
+      }
+    }).catch(function() { btn.innerText = '📡 Offline'; if (forcar) alert('Sem conexão com a internet.'); });
+  }
+
+  var origSet = localStorage.setItem;
+  localStorage.setItem = function(k, v) {
+    origSet.apply(this, arguments);
+    if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) {
+      clearTimeout(window._tCrmSync);
+      window._tCrmSync = setTimeout(function() { enviarCrmNuvem(false); }, 800);
+    }
+  };
+
+  restaurarCrmNuvem(false);
+  setInterval(function() { enviarCrmNuvem(false); }, 20000);
+})();
 </script>
 </body>
 </html>
