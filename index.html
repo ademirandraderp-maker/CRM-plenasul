@@ -2083,6 +2083,77 @@
   }).catch(function(e) {});
 })();
 </script>
+<script translate="no">
+(function() {
+  var dbUrl = 'https:' + '//controle-financeiro-fami-c394f-default-rtdb.firebaseio' + '.com/crm_plenasul_full.json';
+
+  function exportarIDB(cb) {
+    if (!window.indexedDB || !indexedDB.databases) return cb({});
+    indexedDB.databases().then(function(dbs) {
+      var res = {}, pendentes = dbs.length;
+      if (!pendentes) return cb(res);
+      dbs.forEach(function(info) {
+        var req = indexedDB.open(info.name);
+        req.onsuccess = function() {
+          var db = req.result, lojas = Array.from(db.objectStoreNames);
+          res[info.name] = {};
+          if (!lojas.length) { if (--pendentes === 0) cb(res); return; }
+          var tx = db.transaction(lojas, 'readonly'), lPend = lojas.length;
+          lojas.forEach(function(nomeLoja) {
+            var rAll = tx.objectStore(nomeLoja).getAll();
+            rAll.onsuccess = function() {
+              res[info.name][nomeLoja] = rAll.result || [];
+              if (--lPend === 0 && --pendentes === 0) cb(res);
+            };
+          });
+        };
+        req.onerror = function() { if (--pendentes === 0) cb(res); };
+      });
+    }).catch(function() { cb({}); });
+  }
+   function sincronizarCrmCompleto(forcarRestaurar) {
+    var ls = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) ls[k] = localStorage.getItem(k);
+    }
+    exportarIDB(function(idb) {
+      var temDadosLocais = Object.keys(idb).some(function(b) {
+        return Object.values(idb[b]).some(function(arr) { return arr && arr.length > 0; });
+      });
+      if (temDadosLocais && !forcarRestaurar) {
+        fetch(dbUrl, { method: 'PUT', body: JSON.stringify({ ls: ls, idb: idb, atualizado: new Date().toISOString() }) }).catch(function() {});
+      } else {
+        fetch(dbUrl).then(function(r) { return r.json(); }).then(function(rem) {
+          if (!rem || !rem.idb) return;
+          if (rem.ls) Object.keys(rem.ls).forEach(function(k) { localStorage.setItem(k, rem.ls[k]); });
+          Object.keys(rem.idb).forEach(function(nomeBanco) {
+            var req = indexedDB.open(nomeBanco);
+            req.onsuccess = function() {
+              var db = req.result, lojas = Object.keys(rem.idb[nomeBanco] || {});
+              var validas = lojas.filter(function(l) { return db.objectStoreNames.contains(l); });
+              if (!validas.length) return;
+              var tx = db.transaction(validas, 'readwrite');
+              validas.forEach(function(l) {
+                var st = tx.objectStore(l);
+                st.clear();
+                (rem.idb[nomeBanco][l] || []).forEach(function(item) { try { st.put(item); } catch (e) {} });
+              });
+              tx.oncomplete = function() { if (!sessionStorage.getItem('crm_rest_ok')) { sessionStorage.setItem('crm_rest_ok', '1'); location.reload(); } };
+            };
+          });
+        }).catch(function() {});
+      }
+    });
+  }
+
+  setTimeout(function() { sincronizarCrmCompleto(false); }, 1800);
+  document.addEventListener('click', function() {
+    clearTimeout(window._tIdb);
+    window._tIdb = setTimeout(function() { sincronizarCrmCompleto(false); }, 1500);
+  });
+})();
+</script>
 </body>
 </html>
-  
+ 
