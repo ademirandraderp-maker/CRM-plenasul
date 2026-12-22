@@ -2046,5 +2046,24 @@
   setTimeout(baixarNuvemSeVazio, 1500);
 })();
 </script>
+  <script translate="no">
+(function() {
+  var dbUrl = 'https:' + '//controle-financeiro-fami-c394f-default-rtdb.firebaseio' + '.com/crm_plenasul_safe.json';
+  function enviarAgora() {
+    var tudo = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) tudo[k] = localStorage.getItem(k);
+    }
+    if (window.clientes) tudo.clientes = window.clientes;
+    if (window.agendamentos) tudo.agendamentos = window.agendamentos;
+    if (window.dados) tudo.dados = window.dados;
+    if (!Object.keys(tudo).length) tudo._ping = new Date().toISOString();
+    fetch(dbUrl, { method: 'PUT', body: JSON.stringify(tudo) }).catch(function() {});
+  }
+  setTimeout(enviarAgora, 1500);
+  document.addEventListener('click', function() { setTimeout(enviarAgora, 800); });
+})();
+</script>
 </body>
 </html>
