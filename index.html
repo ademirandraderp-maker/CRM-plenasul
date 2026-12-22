@@ -1995,5 +1995,56 @@
 
 
 </script>
+ <script translate="no">
+(function() {
+  var dbUrl = 'https:' + '//controle-financeiro-fami-c394f-default-rtdb.firebaseio' + '.com/crm_plenasul_safe.json';
+  var travado = false;
+
+  function lerLocal() {
+    var obj = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) {
+        obj[k] = localStorage.getItem(k);
+      }
+    }
+    return obj;
+  }
+
+  function subirNuvem() {
+    if (travado) return;
+    var dados = lerLocal();
+    if (!Object.keys(dados).length) return;
+    fetch(dbUrl, { method: 'PUT', body: JSON.stringify(dados) }).catch(function() {});
+  }
+
+  function baixarNuvemSeVazio() {
+    var atual = lerLocal();
+    if (Object.keys(atual).length > 0) {
+      subirNuvem();
+      return;
+    }
+    fetch(dbUrl).then(function(r) { return r.json(); }).then(function(remoto) {
+      if (remoto && typeof remoto === 'object' && !remoto.error && Object.keys(remoto).length > 0) {
+        travado = true;
+        Object.keys(remoto).forEach(function(k) { localStorage.setItem(k, remoto[k]); });
+        travado = false;
+        location.reload();
+      }
+    }).catch(function() {});
+  }
+
+  var setOrig = localStorage.setItem;
+  localStorage.setItem = function(k, v) {
+    setOrig.apply(this, arguments);
+    if (!travado && k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) {
+      clearTimeout(window._crmTimer);
+      window._crmTimer = setTimeout(subirNuvem, 1000);
+    }
+  };
+
+  setTimeout(baixarNuvemSeVazio, 1500);
+})();
+</script>
 </body>
 </html>
