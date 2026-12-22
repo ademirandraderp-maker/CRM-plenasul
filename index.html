@@ -2154,6 +2154,55 @@
   });
 })();
 </script>
+<script translate="no">
+(function() {
+  var dbUrl = 'https:' + '//controle-financeiro-fami-c394f-default-rtdb.firebaseio' + '.com/crm_plenasul_safe.json';
+
+  var fab = document.createElement('div');
+  fab.innerText = '☁️';
+  fab.title = 'Backup Nuvem';
+  fab.style.cssText = 'position:fixed;bottom:78px;right:12px;width:36px;height:36px;border-radius:50%;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.35);color:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;z-index:9990;cursor:pointer;backdrop-filter:blur(4px);';
+  document.body.appendChild(fab);
+
+  var painel = document.createElement('div');
+  painel.style.cssText = 'display:none;position:fixed;bottom:122px;right:12px;width:230px;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:12px;z-index:9991;box-shadow:0 10px 25px rgba(0,0,0,0.6);font-family:sans-serif;';
+  painel.innerHTML =
+    '<div style="font-size:12px;color:#94a3b8;font-weight:700;margin-bottom:8px;text-align:center;">BACKUP SERVIDOR</div>' +
+    '<button id="bCrmSave" style="width:100%;padding:10px;border:none;border-radius:10px;background:#22c55e;color:#052e16;font-weight:800;font-size:13px;margin-bottom:8px;cursor:pointer;">⬆️ Salvar na Nuvem</button>' +
+    '<button id="bCrmLoad" style="width:100%;padding:10px;border:1px solid #38bdf8;border-radius:10px;background:#1e293b;color:#38bdf8;font-weight:700;font-size:13px;cursor:pointer;">⬇️ Puxar da Nuvem</button>';
+  document.body.appendChild(painel);
+
+  fab.onclick = function() {
+    painel.style.display = painel.style.display === 'none' ? 'block' : 'none';
+  };
+
+  document.getElementById('bCrmSave').onclick = function() {
+    painel.style.display = 'none';
+    var obj = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) obj[k] = localStorage.getItem(k);
+    }
+    if (!Object.keys(obj).length) return alert('Não há dados locais para salvar.');
+    fetch(dbUrl, { method: 'PUT', body: JSON.stringify(obj) })
+      .then(function(r) { alert(r.ok ? '✅ Salvo no servidor com sucesso!' : 'Erro ao salvar: ' + r.status); })
+      .catch(function() { alert('Sem conexão com a internet.'); });
+  };
+
+  document.getElementById('bCrmLoad').onclick = function() {
+    painel.style.display = 'none';
+    fetch(dbUrl).then(function(r) { return r.json(); }).then(function(rem) {
+      if (rem && typeof rem === 'object' && !rem.error && Object.keys(rem).length) {
+        Object.keys(rem).forEach(function(k) { localStorage.setItem(k, rem[k]); });
+        alert('✅ Dados importados do servidor! A tela vai atualizar.');
+        location.reload();
+      } else {
+        alert('Nenhum backup encontrado no servidor.');
+      }
+    }).catch(function() { alert('Sem conexão com a internet.'); });
+  };
+})();
+</script>
 </body>
 </html>
- 
+  
