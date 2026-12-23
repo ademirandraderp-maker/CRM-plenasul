@@ -3090,5 +3090,153 @@
 })();
 </script>
 <!-- FIM FIXAR GPS CLIENTE NOVO -->
+ <!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO ASSISTENTE RAPIDO -->
+<script>
+(function() {
+  var modal = document.getElementById('modalEdicao');
+  var corpo = document.getElementById('modalCorpo');
+  var norm = function(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  };
+
+  if (modal && corpo) {
+    var injetarBuscadorFantasia = function() {
+      if (!modal.classList.contains('open')) return;
+      if (document.getElementById('boxBuscaVincularCli')) return;
+      var txt = corpo.innerText || '';
+      if (txt.indexOf('Cadastrar e Salvar') === -1 && txt.indexOf('deseja salvar') === -1) return;
+
+      var m = txt.match(/"([^"]+)"/);
+      var nomeFalado = m ? m.pop() : '';
+
+      var box = document.createElement('div');
+      box.id = 'boxBuscaVincularCli';
+      box.style.cssText = 'background:#1c1c22;border:1px solid #3f3f46;border-radius:10px;padding:10px;margin:10px 0;';
+      box.innerHTML =
+        '<div style="font-size:12px;color:#38bdf8;font-weight:800;margin-bottom:6px;">🔍 Ja esta cadastrado com outro nome (Razao Social)?</div>' +
+        '<input type="text" id="inpBuscaVinculoModal" placeholder="Pesquisar razao social ou cidade..." style="width:100%;padding:8px;border-radius:8px;border:1px solid #3f3f46;background:#09090b;color:#fff;font-size:13px;box-sizing:border-box;" />' +
+        '<div id="resBuscaVinculoModal" style="max-height:140px;overflow-y:auto;margin-top:6px;"></div>';
+
+      var btnPrincipal = corpo.querySelector('button');
+      if (btnPrincipal) corpo.insertBefore(box, btnPrincipal);
+      else corpo.appendChild(box);
+
+      var inp = document.getElementById('inpBuscaVinculoModal');
+      var resBox = document.getElementById('resBuscaVinculoModal');
+
+      inp.oninput = function() {
+        var q = norm(inp.value);
+        if (q.length < 2 || typeof db === 'undefined') { resBox.innerHTML = ''; return; }
+        var achados = (db.clientes || []).filter(function(c) {
+          return norm(c.nome).indexOf(q) !== -1 || norm(c.cidade).indexOf(q) !== -1 || norm(c.fantasia).indexOf(q) !== -1;
+        }).slice(0, 12);
+
+        resBox.innerHTML = achados.length ? achados.map(function(c) {
+          var safeNome = nomeFalado.replace(/'/g, '').replace(/"/g, '');
+          return '<button type="button" onclick="confirmarVinculoFantasiaModal(' + c.id + ',\'' + safeNome + '\')" style="width:100%;text-align:left;background:#0f172a;border:1px solid #10b981;color:#f8fafc;border-radius:8px;padding:7px 9px;margin-bottom:4px;font-size:12px;cursor:pointer;">' +
+            '🔗 <strong style="color:#10b981;">' + c.nome + '</strong>' +
+            (c.cidade ? ' <span style="color:#94a3b8;">(' + c.cidade + ')</span>' : '') + '</button>';
+        }).join('') : '<div style="font-size:11px;color:#94a3b8;padding:4px;">Nenhum cliente encontrado.</div>';
+      };
+    };
+    new MutationObserver(injetarBuscadorFantasia).observe(corpo, { childList: true });
+  }
+
+  window.confirmarVinculoFantasiaModal = function(idCliente, nomeFantasia) {
+    if (typeof db === 'undefined') return;
+    var cli = (db.clientes || []).find(function(c) { return c.id === idCliente; });
+    if (!cli) return;
+
+    if (nomeFantasia && norm(cli.nome) !== norm(nomeFantasia)) {
+      cli.fantasia = nomeFantasia;
+      if (typeof salvarDB === 'function') salvarDB();
+    }
+
+    if (typeof window.confirmarVisitaFinal === 'function' && window._visitaPendente) {
+      var st = window._visitaPendente.status || 'Visita de Rotina';
+      var ob = window._visitaPendente.obs || '';
+      window.confirmarVisitaFinal(cli.nome, false);
+      mostrarComprovanteAssistente('🚗 Visita Registrada', cli.nome, st, ob);
+      return;
+    }
+
+    var inpCliPed = document.getElementById('cliPed') || document.querySelector('#tab-pedidos input');
+    if (inpCliPed) inpCliPed.value = cli.nome;
+    if (modal) modal.classList.remove('open');
+    mostrarComprovanteAssistente('🔗 Cliente Vinculado', cli.nome, 'Fantasia: ' + nomeFantasia, 'Pronto para confirmar o pedido');
+  };
+
+  var origAchar = window.acharSemelhantes;
+  if (typeof origAchar === 'function') {
+    window.acharSemelhantes = function(termo) {
+      var res = origAchar(termo) || [];
+      var t = norm(termo);
+      if (!t || typeof db === 'undefined') return res;
+      (db.clientes || []).forEach(function(c) {
+        if (c.fantasia && (norm(c.fantasia).indexOf(t) !== -1 || t.indexOf(norm(c.fantasia)) !== -1)) {
+          if (!res.some(function(x) { return x.id === c.id; })) res.unshift(c);
+        }
+      });
+      return res;
+    };
+  }
+
+  window.mostrarComprovanteAssistente = function(titulo, linha1, linha2, obs) {
+    var abaRes = document.getElementById('tab-resumo');
+    if (!abaRes || abaRes.style.display === 'none') return;
+    var antigo = document.getElementById('boxComprovanteTemp');
+    if (antigo) antigo.remove();
+
+    var cardAssist = abaRes.querySelector('.card');
+    var box = document.createElement('div');
+    box.id = 'boxComprovanteTemp';
+    box.style.cssText = 'background:#064e3b;border:1px solid #10b981;border-radius:12px;padding:12px;margin:10px 0;color:#ecfdf5;font-size:13px;';
+    box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
+      '<strong style="color:#34d399;">' + titulo + '</strong>' +
+      '<button onclick="this.parentElement.parentElement.remove()" style="background:none;border:none;color:#a7f3d0;font-weight:800;cursor:pointer;">✕</button></div>' +
+      '<div><b>' + linha1 + '</b></div>' +
+      (linha2 ? '<div style="font-size:12px;color:#a7f3d0;">' + linha2 + '</div>' : '') +
+      (obs ? '<div style="font-size:11px;color:#6ee7b7;margin-top:3px;">Obs: ' + obs + '</div>' : '');
+
+    if (cardAssist && cardAssist.nextSibling) abaRes.insertBefore(box, cardAssist.nextSibling);
+    else abaRes.prepend(box);
+  };
+
+  var origSalvar = window.salvarDB;
+  if (typeof origSalvar === 'function') {
+    var ultVisId = (typeof db !== 'undefined' && db.visitas && db.visitas.length) ? db.visitas.slice(0, 1).shift().id : 0;
+    var ultPedId = (typeof db !== 'undefined' && db.pedidos && db.pedidos.length) ? db.pedidos.slice(0, 1).shift().id : 0;
+
+    window.salvarDB = function() {
+      origSalvar.apply(this, arguments);
+      var abaRes = document.getElementById('tab-resumo');
+      if (!abaRes || abaRes.style.display === 'none' || typeof db === 'undefined') return;
+
+      var vTop = db.visitas && db.visitas.length ? db.visitas.slice(0, 1).shift() : null;
+      if (vTop && vTop.id !== ultVisId) {
+        ultVisId = vTop.id;
+        mostrarComprovanteAssistente('✅ Visita Entendida e Salva', vTop.cliente, (vTop.data || '') + ' • ' + (vTop.status || ''), vTop.obs || '');
+      }
+      var pTop = db.pedidos && db.pedidos.length ? db.pedidos.slice(0, 1).shift() : null;
+      if (pTop && pTop.id !== ultPedId) {
+        ultPedId = pTop.id;
+        mostrarComprovanteAssistente('✅ Pedido Entendido e Salvo', pTop.cliente, (pTop.empresa || '') + ' • R$ ' + Number(pTop.valor || 0).toFixed(2), pTop.obs || '');
+      }
+    };
+  }
+
+  document.addEventListener('click', function(ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    var txt = (btn.innerText || '').toLowerCase();
+    if (/pedidos|clientes|despesas|visitas|carteira/.test(txt) && btn.offsetWidth < 160) {
+      var tmp = document.getElementById('boxComprovanteTemp');
+      if (tmp) tmp.remove();
+    }
+  }, true);
+})();
+</script>
+<!-- FIM VINCULAR FANTASIA + COMPROVANTE TEMPORARIO -->
 </body>
 </html>
