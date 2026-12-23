@@ -2473,9 +2473,241 @@
 })();
 </script>
 <!-- FIM MODULO RADAR PLENASUL -->
+ <!-- INICIO MODULO MAPA CLIENTES PLENASUL -->
+<style>
+  #mapa-clientes-box { height: 340px; width: 100%; border-radius: 14px; border: 1px solid #334155; z-index: 1; margin: 10px 0; background: #0f172a; }
+  .mapa-stat-card { background: #1c1c22; border: 1px solid #27272a; border-radius: 12px; padding: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+</style>
+
+<div id="tab-mapa" class="tab">
+  <div class="card">
+    <h2>🗺️ Mapa de Clientes</h2>
+    <div id="mapa-contagem" style="font-size:13px;color:#94a3b8;margin-bottom:8px;">0 de 0 com localizacao</div>
+    <input type="text" id="buscaMapaCli" placeholder="Buscar cliente por nome ou cidade..." oninput="renderizarListaSemLocal()" style="margin-bottom:10px;" />
+    <div class="mapa-stat-card">
+      <div>
+        <div style="font-size:11px;color:#94a3b8;font-weight:700;">SEM LOCALIZACAO</div>
+        <strong id="qtdSemLocal" style="font-size:20px;color:#f87171;">0</strong>
+      </div>
+      <button id="btnRegeoLote" class="btn btn-primary" style="width:auto;margin-top:0;background:#ef4444;color:#fff;" onclick="regeocodificarLote()">⚡ Localizar Todos</button>
+    </div>
+    <div id="statusRegeo" style="font-size:12px;color:#fbbf24;margin-bottom:6px;"></div>
+    <div id="mapa-clientes-box"></div>
+  </div>
+  <div class="card">
+    <h2>📍 Clientes Sem Localizacao</h2>
+    <div id="listaSemLocalizacao"></div>
+  </div>
+</div>
+ <script>
+(function() {
+  var cssUrl = ['https://unpkg', 'com/leaflet@1', '9', '4/dist/leaflet', 'css'].join('.');
+  var jsUrl = ['https://unpkg', 'com/leaflet@1', '9', '4/dist/leaflet', 'js'].join('.');
+  if (!document.getElementById('leaflet-css')) {
+    var lk = document.createElement('link');
+    lk.id = 'leaflet-css'; lk.rel = 'stylesheet'; lk.href = cssUrl;
+    document.head.appendChild(lk);
+  }
+  if (!window.L && !document.getElementById('leaflet-js')) {
+    var sc = document.createElement('script');
+    sc.id = 'leaflet-js'; sc.src = jsUrl;
+    sc.onload = function() { if (window.iniciarMapaClientes) window.iniciarMapaClientes(); };
+    document.head.appendChild(sc);
+  }
+
+  var tabMapa = document.getElementById('tab-mapa');
+  var cont = document.querySelector('.container');
+  if (tabMapa && cont && tabMapa.parentNode !== cont) {
+    cont.appendChild(tabMapa);
+  }
+
+  var botoesBarra = Array.prototype.slice.call(document.querySelectorAll('button')).filter(function(b) {
+    return b.innerText && b.innerText.toLowerCase().indexOf('resumo') !== -1 && b.offsetWidth < 160;
+  });
+  var barra = botoesBarra.length ? botoesBarra[0].parentElement : null;
+  if (barra && !document.getElementById('btnAbaMapa')) {
+    var bm = document.createElement('button');
+    bm.id = 'btnAbaMapa';
+    bm.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;gap:3px;"><span>🗺️</span><span>Mapa</span></div>';
+    bm.style.cssText = 'flex:1;padding:10px 8px;border-radius:10px;border:1px solid #27272a;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap;background:#1c1c22;color:#f8fafc;';
+    bm.onclick = function() {
+      document.querySelectorAll('.tab').forEach(function(t) { t.style.display = 'none'; });
+      document.getElementById('tab-mapa').style.display = 'block';
+      barra.querySelectorAll('button').forEach(function(btn) {
+        btn.style.background = '#1c1c22'; btn.style.color = '#f8fafc'; btn.style.borderColor = '#27272a';
+      });
+      bm.style.background = '#10b981'; bm.style.color = '#050505'; bm.style.borderColor = '#10b981';
+      iniciarMapaClientes();
+    };
+    barra.appendChild(bm);
+  }
+
+  var mapaObj = null, camadaPinos = null, parandoLote = false;
+
+  window.iniciarMapaClientes = function() {
+    renderizarListaSemLocal();
+    if (!window.L) return;
+    var box = document.getElementById('mapa-clientes-box');
+    if (!box) return;
+    if (!mapaObj) {
+      mapaObj = L.map('mapa-clientes-box').setView([-25.459, -49.527], 9);
+      var tileUrl = ['https://{s}', 'tile', 'openstreetmap', 'org/{z}/{x}/{y}', 'png'].join('.');
+      L.tileLayer(tileUrl, { maxZoom: 18, attribution: 'OSM' }).addTo(mapaObj);
+      camadaPinos = L.layerGroup().addTo(mapaObj);
+    }
+    setTimeout(function() { mapaObj.invalidateSize(); desenharPinosMapa(); }, 200);
+  };
+
+  function desenharPinosMapa() {
+    if (!mapaObj || !camadaPinos) return;
+    camadaPinos.clearLayers();
+    var lista = (db.clientes || []).filter(function(c) { return c.lat && c.lng; });
+    var bounds = [];
+    lista.forEach(function(c) {
+      var m = L.circleMarker([Number(c.lat), Number(c.lng)], {
+        radius: 8, fillColor: '#10b981', color: '#050505', weight: 2, fillOpacity: 0.95
+      });
+      m.bindPopup('<b>' + c.nome + '</b><br>' + (c.cidade || '') + '<br><small>' + (c.endereco || '') + '</small>');
+      m.addTo(camadaPinos);
+      bounds.push([Number(c.lat), Number(c.lng)]);
+    });
+    if (bounds.length) mapaObj.fitBounds(bounds, { padding: new Array(20, 20), maxZoom: 14 });
+  window.renderizarListaSemLocal = function() {
+    var todos = db.clientes || [];
+    var com = todos.filter(function(c) { return c.lat && c.lng; });
+    var sem = todos.filter(function(c) { return !c.lat || !c.lng; });
+    var elCnt = document.getElementById('mapa-contagem');
+    var elQtd = document.getElementById('qtdSemLocal');
+    if (elCnt) elCnt.innerText = com.length + ' de ' + todos.length + ' com localizacao';
+    if (elQtd) elQtd.innerText = sem.length;
+
+    var busca = (document.getElementById('buscaMapaCli') ? document.getElementById('buscaMapaCli').value : '').toLowerCase();
+    var filtrados = sem.filter(function(c) {
+      return (c.nome || '').toLowerCase().indexOf(busca) !== -1 || (c.cidade || '').toLowerCase().indexOf(busca) !== -1;
+    });
+
+    var box = document.getElementById('listaSemLocalizacao');
+    if (!box) return;
+    box.innerHTML = filtrados.length ? filtrados.map(function(c) {
+      return '<div class="list-item"><div><strong style="font-size:15px;">' + c.nome + '</strong>' +
+        '<div style="font-size:12px;color:var(--muted);">' + (c.endereco || c.cidade || 'Sem endereco') + '</div></div>' +
+        '<div style="display:flex;gap:4px;">' +
+        '<button class="btn btn-outline btn-sm" onclick="localizarUmCliente(' + c.id + ')">🔍 End.</button>' +
+        '<button class="btn btn-outline btn-sm" style="border-color:#10b981;color:#10b981;" onclick="fixarGpsAtualCliente(' + c.id + ')">📍 Aqui</button></div></div>';
+    }).join('') : '<span style="font-size:13px;color:var(--success);">✅ Todos os clientes filtrados ja estao no mapa!</span>';
+  };
+
+  function buscarCoordenadasOSM(texto) {
+    var host = ['https://nominatim', 'openstreetmap', 'org/search'].join('.');
+    var url = host + '?format=json&limit=1&countrycodes=br&q=' + encodeURIComponent(texto);
+    return fetch(url).then(function(r) { return r.json(); }).then(function(arr) {
+      return (arr && arr[0]) ? { lat: Number(arr[0].lat), lng: Number(arr[0].lon) } : null;
+    });
+  }
+
+  function buscarEnderecoPorGPS(lat, lng) {
+    var host = ['https://nominatim', 'openstreetmap', 'org/reverse'].join('.');
+    var url = host + '?format=json&lat=' + lat + '&lon=' + lng;
+    return fetch(url).then(function(r) { return r.json(); }).then(function(d) {
+      if (!d || !d.address) return '';
+      var a = d.address;
+      var rua = [a.road, a.house_number].filter(Boolean).join(', ');
+      var cid = a.city || a.town || a.village || a.municipality || '';
+      return [rua, a.suburb, cid].filter(Boolean).join(' - ');
+    }).catch(function() { return ''; });
+  }
+
+  window.localizarUmCliente = function(id) {
+    var c = (db.clientes || []).find(function(x) { return x.id === id; });
+    if (!c) return;
+    var q = [c.endereco, c.cidade, 'Brasil'].filter(Boolean).join(', ') || (c.nome + ' ' + c.cidade);
+    buscarCoordenadasOSM(q).then(function(pos) {
+      if (!pos) return alert('Endereco nao encontrado. Use o botao "Aqui" quando estiver na loja ou complete o endereco.');
+      c.lat = pos.lat; c.lng = pos.lng;
+      salvarDB(); renderizarListaSemLocal(); desenharPinosMapa();
+    });
+  };
+
+  window.fixarGpsAtualCliente = function(id) {
+    var c = (db.clientes || []).find(function(x) { return x.id === id; });
+    if (!c || !navigator.geolocation) return alert('GPS indisponivel.');
+    navigator.geolocation.getCurrentPosition(function(p) {
+      c.lat = p.coords.latitude; c.lng = p.coords.longitude;
+      buscarEnderecoPorGPS(c.lat, c.lng).then(function(end) {
+        if (end && !c.endereco) c.endereco = end;
+        salvarDB(); renderizarListaSemLocal(); desenharPinosMapa();
+        alert('📍 Localizacao atual salva para ' + c.nome + '!');
+      });
+    }, function() { alert('Permita o acesso ao GPS no navegador.'); }, { enableHighAccuracy: true, timeout: 6000 });
+  };
+
+  window.regeocodificarLote = function() {
+    var btn = document.getElementById('btnRegeoLote');
+    var st = document.getElementById('statusRegeo');
+    if (btn && btn.dataset.rodando === '1') { parandoLote = true; return; }
+    var sem = (db.clientes || []).filter(function(c) { return (!c.lat || !c.lng) && (c.endereco || c.cidade); });
+    if (!sem.length) return alert('Nenhum cliente pendente com endereco/cidade cadastrado.');
+    parandoLote = false;
+    btn.dataset.rodando = '1'; btn.innerText = '⏸️ Pausar';
+    var idx = 0;
+    function proximo() {
+      if (parandoLote || idx >= sem.length) {
+        btn.dataset.rodando = '0'; btn.innerText = '⚡ Localizar Todos';
+        st.innerText = parandoLote ? 'Pausado.' : 'Concluido!';
+        salvarDB(); renderizarListaSemLocal(); desenharPinosMapa();
+        return;
+      }
+      var c = sem[idx++];
+      st.innerText = 'Buscando ' + idx + '/' + sem.length + ': ' + c.nome + '...';
+      var q = [c.endereco, c.cidade, 'Brasil'].filter(Boolean).join(', ');
+      buscarCoordenadasOSM(q).then(function(pos) {
+        if (pos) { c.lat = pos.lat; c.lng = pos.lng; salvarDB(); desenharPinosMapa(); renderizarListaSemLocal(); }
+        setTimeout(proximo, 1100);
+      }).catch(function() { setTimeout(proximo, 1100); });
+    }
+    proximo();
+  };
+
+  var obsObs = new MutationObserver(function() {
+    var corpo = document.getElementById('modalCorpo');
+    var modal = document.getElementById('modalEdicao');
+    if (!corpo || !modal || !modal.classList.contains('open')) return;
+    if (!window._visitaPendente || document.getElementById('btnVisitaComGps')) return;
+    var btnGps = document.createElement('button');
+    btnGps.id = 'btnVisitaComGps';
+    btnGps.className = 'btn btn-primary';
+    btnGps.style.cssText = 'margin-top:8px;background:#0284c7;color:#fff;';
+    btnGps.innerText = '📍 Salvar Visita + Fixar Localizacao GPS Atual';
+    btnGps.onclick = function() {
+      var btns = Array.prototype.slice.call(corpo.querySelectorAll('button'));
+      var alvo = btns.find(function(b) { return b.innerText && (b.innerText.indexOf('✅') !== -1 || b.innerText.indexOf('➕') !== -1); });
+      if (!alvo) return;
+      btnGps.innerText = '📡 Obtendo GPS...';
+      navigator.geolocation.getCurrentPosition(function(p) {
+        var lat = p.coords.latitude, lng = p.coords.longitude;
+        buscarEnderecoPorGPS(lat, lng).then(function(end) {
+          alvo.click();
+          setTimeout(function() {
+            var ult = (db.visitas || [])[0];
+            if (ult) {
+              var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === ult.cliente.toLowerCase(); });
+              if (cli) {
+                cli.lat = lat; cli.lng = lng;
+                if (end) cli.endereco = end;
+                salvarDB();
+              }
+            }
+          }, 200);
+        });
+      }, function() { alert('Nao foi possivel pegar o GPS. Salvando somente a visita.'); alvo.click(); }, { enableHighAccuracy: true, timeout: 5000 });
+    };
+    corpo.insertBefore(btnGps, corpo.lastElementChild);
+  });
+  var mEl = document.getElementById('modalEdicao');
+  if (mEl) obsObs.observe(mEl, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+<!-- FIM MODULO MAPA CLIENTES PLENASUL -->
 </body>
 </html>
  
-
-
-
