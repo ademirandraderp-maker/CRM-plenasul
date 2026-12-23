@@ -2985,10 +2985,10 @@
 })();
 </script>
 <!-- FIM MODULO RAMOS EDITAVEIS -->
-<!-- CONSERTO BOTAO BACKUP MANUAL NATIVO ANDROID -->
+<!-- CONSERTO BOTAO ENVIAR/BAIXAR BACKUP (.JSON) -->
 <script>
 (function() {
-  window.baixarBackup = function() {
+  function executarBackupNativo() {
     var dados = localStorage.getItem('rep_crm_db') || (typeof db !== 'undefined' ? JSON.stringify(db) : '{}');
     var nomeArq = 'backup_crm_plenasul_' + new Date().toISOString().slice(0, 10) + '.json';
     var file = new File([dados], nomeArq, { type: 'application/json' });
@@ -3004,7 +3004,16 @@
       a.click();
       setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
     }
-  };
+  }
+
+  document.addEventListener('click', function(ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (btn && btn.innerText && btn.innerText.indexOf('Backup (.json)') !== -1) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      executarBackupNativo();
+    }
+  }, true);
 })();
 </script>
 <!-- FIM CONSERTO BACKUP -->
