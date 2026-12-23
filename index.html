@@ -2558,6 +2558,26 @@
     setTimeout(function() { mapaObj.invalidateSize(); desenharPinosMapa(); }, 200);
   };
 
+    window.abrirWazePino = function(lat, lng) {
+    var u = new URL(window.location.href);
+    u.protocol = 'https:';
+    u.hostname = ['waze', 'com'].join('.');
+    u.pathname = '/ul';
+    u.search = '?ll=' + lat + ',' + lng + '&navigate=yes';
+    window.open(u.toString(), '_blank');
+  };
+
+  window.removerPinoCliente = function(id) {
+    var c = (db.clientes || []).find(function(x) { return x.id === id; });
+    if (!c) return;
+    if (!confirm('Remover apenas o pino do mapa de "' + c.nome + '"?')) return;
+    delete c.lat;
+    delete c.lng;
+    salvarDB();
+    renderizarListaSemLocal();
+    desenharPinosMapa();
+  };
+
   function desenharPinosMapa() {
     if (!mapaObj || !camadaPinos) return;
     camadaPinos.clearLayers();
@@ -2567,7 +2587,15 @@
       var m = L.circleMarker([Number(c.lat), Number(c.lng)], {
         radius: 8, fillColor: '#10b981', color: '#050505', weight: 2, fillOpacity: 0.95
       });
-      m.bindPopup('<b>' + c.nome + '</b><br>' + (c.cidade || '') + '<br><small>' + (c.endereco || '') + '</small>');
+      var htmlPopup = '<div style="min-width:165px;font-family:sans-serif;">' +
+        '<b style="font-size:13px;color:#0f172a;">' + c.nome + '</b><br>' +
+        '<span style="font-size:12px;color:#475569;">' + (c.cidade || '') + '</span>' +
+        (c.endereco ? '<br><small style="color:#64748b;">' + c.endereco + '</small>' : '') +
+        '<div style="display:flex;gap:6px;margin-top:8px;">' +
+        '<button onclick="abrirWazePino(' + c.lat + ',' + c.lng + ')" style="flex:1;background:#38bdf8;color:#050505;border:none;border-radius:6px;padding:6px 8px;font-weight:800;font-size:12px;cursor:pointer;">🚗 Ir (Waze)</button>' +
+        '<button onclick="removerPinoCliente(' + c.id + ')" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:6px 8px;font-weight:800;font-size:12px;cursor:pointer;">🗑️ Excluir</button>' +
+        '</div></div>';
+      m.bindPopup(htmlPopup);
       m.addTo(camadaPinos);
       bounds.push([Number(c.lat), Number(c.lng)]);
     });
