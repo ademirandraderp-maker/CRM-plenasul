@@ -2982,6 +2982,49 @@
 })();
 </script>
 <!-- FIM MODULO RAMOS EDITAVEIS -->
+<!-- BACKUP EMERGENCIA COPIAR E BAIXAR PLENASUL -->
+<script>
+(function() {
+  window.baixarBackup = function() {
+    try {
+      var dados = JSON.stringify(db);
+      var blob = new Blob([dados], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'backup_crm_plenasul_' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+    } catch (e) {
+      copiarBackupTexto();
+    }
+  };
+
+  window.copiarBackupTexto = function() {
+    var dados = JSON.stringify(db);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(dados).then(function() {
+        alert('✅ Backup completo copiado! Cole em uma conversa sua no WhatsApp ou Bloco de Notas para guardar.');
+      }).catch(function() { prompt('Copie o texto abaixo:', dados); });
+    } else {
+      prompt('Copie o texto abaixo:', dados);
+    }
+  };
+
+  var abaRes = document.getElementById('tab-resumo');
+  if (abaRes && !document.getElementById('btnCopiarBkpEmerg')) {
+    var btn = document.createElement('button');
+    btn.id = 'btnCopiarBkpEmerg';
+    btn.className = 'btn btn-outline';
+    btn.style.cssText = 'margin-top:8px;border-color:#38bdf8;color:#38bdf8;';
+    btn.innerText = '📋 Copiar Backup Completo (WhatsApp / Notas)';
+    btn.onclick = copiarBackupTexto;
+    abaRes.appendChild(btn);
+  }
+})();
+</script>
+<!-- FIM BACKUP EMERGENCIA -->
 
 </body>
 </html>
