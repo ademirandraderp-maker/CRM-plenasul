@@ -2732,6 +2732,55 @@
 })();
 </script>
 <!-- FIM MODULO MAPA CLIENTES PLENASUL -->
+ <!-- CORRECAO BOTAO WHATSAPP PLENASUL -->
+<script>
+(function() {
+  function dddPorCidade(cid) {
+    var c = String(cid || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/ponta grossa|castro|guarapuava|irati|telemaco|uniao da vitoria/.test(c)) return '42';
+    if (/londrina|arapongas|apucarana/.test(c)) return '43';
+    if (/maringa|umuarama|cianorte/.test(c)) return '44';
+    if (/cascavel|foz|toledo/.test(c)) return '45';
+    if (/pato branco|francisco beltrao/.test(c)) return '46';
+    return '41';
+  }
+
+  function formatarZap(fone, cidade) {
+    var num = String(fone || '').replace(/\D/g, '');
+    if (!num) return '';
+    if (num.length === 8 || num.length === 9) return '55' + dddPorCidade(cidade) + num;
+    if (num.length === 10 || num.length === 11) return '55' + num;
+    return num;
+  }
+
+  function abrirLinkZap(tel, texto) {
+    var u = new URL(window.location.href);
+    u.protocol = 'https:';
+    u.hostname = ['wa', 'me'].join('.');
+    u.pathname = '/' + (tel || '');
+    u.search = texto ? '?text=' + encodeURIComponent(texto) : '';
+    window.open(u.toString(), '_blank');
+  }
+
+  window.abrirWhatsCliente = function(f) {
+    var limpo = String(f || '').replace(/\D/g, '');
+    var cli = (db.clientes || []).find(function(c) { return String(c.fone || '').replace(/\D/g, '') === limpo; });
+    var tel = formatarZap(limpo, cli ? cli.cidade : '');
+    if (!tel) return alert('Telefone invalido.');
+    abrirLinkZap(tel, '');
+  };
+
+  window.enviarPedidoWhatsApp = function(id) {
+    var p = (db.pedidos || []).find(function(x) { return x.id === id; });
+    if (!p) return;
+    var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === p.cliente.toLowerCase(); });
+    var tel = cli && cli.fone ? formatarZap(cli.fone, cli.cidade) : '';
+    abrirLinkZap(tel, 'Pedido *' + p.empresa + '*\nCliente: ' + p.cliente + '\nValor: ' + moeda(p.valor));
+  };
+})();
+</script>
+<!-- FIM CORRECAO WHATSAPP -->
+ 
 </body>
 </html>
 
