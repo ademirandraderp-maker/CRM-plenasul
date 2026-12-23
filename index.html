@@ -3090,7 +3090,7 @@
 })();
 </script>
 <!-- FIM FIXAR GPS CLIENTE NOVO -->
- <!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO ASSISTENTE RAPIDO -->
+<!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO ASSISTENTE RAPIDO V2 -->
 <script>
 (function() {
   var modal = document.getElementById('modalEdicao');
@@ -3099,6 +3099,16 @@
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   };
 
+  // Limpa palavras iniciais como "cliente" ou "agora" antes de abrir o modal
+  var origPerg = window.perguntarClienteVisita;
+  if (typeof origPerg === 'function') {
+    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+      var limpo = String(nomeDigitado || '').replace(/^(agora|hoje|cliente|na loja|no cliente)\s+/i, '').trim() || nomeDigitado;
+      return origPerg(limpo, data, status, obs);
+    };
+  }
+
+  // 1. Vinculo de Nome Fantasia na janela de confirmacao
   if (modal && corpo) {
     var injetarBuscadorFantasia = function() {
       if (!modal.classList.contains('open')) return;
@@ -3153,10 +3163,7 @@
     }
 
     if (typeof window.confirmarVisitaFinal === 'function' && window._visitaPendente) {
-      var st = window._visitaPendente.status || 'Visita de Rotina';
-      var ob = window._visitaPendente.obs || '';
       window.confirmarVisitaFinal(cli.nome, false);
-      mostrarComprovanteAssistente('🚗 Visita Registrada', cli.nome, st, ob);
       return;
     }
 
@@ -3181,6 +3188,7 @@
     };
   }
 
+  // 2. Comprovante temporario logo abaixo do Assistente Rapido (monitora qualquer novo item salvo)
   window.mostrarComprovanteAssistente = function(titulo, linha1, linha2, obs) {
     var abaRes = document.getElementById('tab-resumo');
     if (!abaRes || abaRes.style.display === 'none') return;
@@ -3203,28 +3211,37 @@
     else abaRes.prepend(box);
   };
 
-  var origSalvar = window.salvarDB;
-  if (typeof origSalvar === 'function') {
-    var ultVisId = (typeof db !== 'undefined' && db.visitas && db.visitas.length) ? db.visitas.slice(0, 1).shift().id : 0;
-    var ultPedId = (typeof db !== 'undefined' && db.pedidos && db.pedidos.length) ? db.pedidos.slice(0, 1).shift().id : 0;
+  var ultVisId = 0, ultPedId = 0, ultDespId = 0, iniciouMonitor = false;
+  setInterval(function() {
+    if (typeof db === 'undefined') return;
+    var vTop = db.visitas && db.visitas.length ? db.visitas.slice(0, 1).shift() : null;
+    var pTop = db.pedidos && db.pedidos.length ? db.pedidos.slice(0, 1).shift() : null;
+    var dTop = db.despesas && db.despesas.length ? db.despesas.slice(0, 1).shift() : null;
 
-    window.salvarDB = function() {
-      origSalvar.apply(this, arguments);
-      var abaRes = document.getElementById('tab-resumo');
-      if (!abaRes || abaRes.style.display === 'none' || typeof db === 'undefined') return;
+    if (!iniciouMonitor) {
+      ultVisId = vTop ? vTop.id : 0;
+      ultPedId = pTop ? pTop.id : 0;
+      ultDespId = dTop ? dTop.id : 0;
+      iniciouMonitor = true;
+      return;
+    }
 
-      var vTop = db.visitas && db.visitas.length ? db.visitas.slice(0, 1).shift() : null;
-      if (vTop && vTop.id !== ultVisId) {
-        ultVisId = vTop.id;
-        mostrarComprovanteAssistente('✅ Visita Entendida e Salva', vTop.cliente, (vTop.data || '') + ' • ' + (vTop.status || ''), vTop.obs || '');
-      }
-      var pTop = db.pedidos && db.pedidos.length ? db.pedidos.slice(0, 1).shift() : null;
-      if (pTop && pTop.id !== ultPedId) {
-        ultPedId = pTop.id;
-        mostrarComprovanteAssistente('✅ Pedido Entendido e Salvo', pTop.cliente, (pTop.empresa || '') + ' • R$ ' + Number(pTop.valor || 0).toFixed(2), pTop.obs || '');
-      }
-    };
-  }
+    var abaRes = document.getElementById('tab-resumo');
+    var naResumo = abaRes && abaRes.style.display !== 'none';
+
+    if (vTop && vTop.id !== ultVisId) {
+      ultVisId = vTop.id;
+      if (naResumo) mostrarComprovanteAssistente('✅ Visita Entendida e Salva', vTop.cliente, (vTop.data || '') + ' • ' + (vTop.status || ''), vTop.obs || '');
+    }
+    if (pTop && pTop.id !== ultPedId) {
+      ultPedId = pTop.id;
+      if (naResumo) mostrarComprovanteAssistente('✅ Pedido Entendido e Salvo', pTop.cliente, (pTop.empresa || '') + ' • R$ ' + Number(pTop.valor || 0).toFixed(2), pTop.obs || '');
+    }
+    if (dTop && dTop.id !== ultDespId) {
+      ultDespId = dTop.id;
+      if (naResumo) mostrarComprovanteAssistente('✅ Despesa Entendida e Salva', dTop.desc || dTop.categoria || 'Despesa', 'R$ ' + Number(dTop.valor || 0).toFixed(2), dTop.data || '');
+    }
+  }, 600);
 
   document.addEventListener('click', function(ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
