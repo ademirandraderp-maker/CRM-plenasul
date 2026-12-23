@@ -2668,47 +2668,72 @@
     }
     proximo();
   };
-var obsObs = new MutationObserver(function() {
-    var corpo = document.getElementById('modalCorpo');
-    var modal = document.getElementById('modalEdicao');
-    if (!corpo || !modal || !modal.classList.contains('open')) return;
-    if (!window._visitaPendente || document.getElementById('btnVisitaComGps')) return;
-    var btnGps = document.createElement('button');
-    btnGps.id = 'btnVisitaComGps';
-    btnGps.className = 'btn btn-primary';
-    btnGps.style.cssText = 'margin-top:8px;background:#0284c7;color:#fff;';
-    btnGps.innerText = '📍 Salvar Visita + Fixar Localizacao GPS Atual';
-    btnGps.onclick = function() {
-      var btns = Array.prototype.slice.call(corpo.querySelectorAll('button'));
-      var alvo = btns.find(function(b) { return b.innerText && (b.innerText.indexOf('✅') !== -1 || b.innerText.indexOf('➕') !== -1); });
-      if (!alvo) return;
-      btnGps.innerText = '📡 Obtendo GPS...';
-      navigator.geolocation.getCurrentPosition(function(p) {
-        var lat = p.coords.latitude, lng = p.coords.longitude;
-        buscarEnderecoPorGPS(lat, lng).then(function(end) {
-          alvo.click();
-          setTimeout(function() {
-            var ult = (db.visitas || [])[0];
-            if (ult) {
-              var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === ult.cliente.toLowerCase(); });
-              if (cli) {
-                cli.lat = lat; cli.lng = lng;
-                if (end) cli.endereco = end;
-                salvarDB();
-              }
-            }
-          }, 200);
+  var origPerguntarVis = window.perguntarClienteVisita;
+  if (typeof origPerguntarVis === 'function') {
+    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+      var nomeLimpo = String(nomeDigitado || '').replace(/^(agora|hoje|acabei de visitar)\s+/i, '').trim() || nomeDigitado;
+      var norm = function(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
+      var t = norm(nomeLimpo);
+
+      var cliMapeado = (db.clientes || []).find(function(c) {
+        return c.lat && c.lng && (norm(c.nome) === t || norm(c.nome).indexOf(t) !== -1 || t.indexOf(norm(c.nome)) !== -1);
+      });
+
+      if (cliMapeado) {
+        db.visitas.unshift({
+          id: Date.now(),
+          cliente: cliMapeado.nome,
+          data: data || hojeISO(),
+          status: status || 'Visita de Rotina',
+          obs: obs || ''
         });
-      }, function() { alert('Nao foi possivel pegar o GPS. Salvando somente a visita.'); alvo.click(); }, { enableHighAccuracy: true, timeout: 5000 });
+        salvarDB();
+        var fb = document.getElementById('fb-vis');
+        if (fb) fb.innerText = '✅ Visita recorrente em "' + cliMapeado.nome + '" salva direto!';
+        return;
+      }
+
+      origPerguntarVis(nomeLimpo, data, status, obs);
+      setTimeout(function() {
+        var corpo = document.getElementById('modalCorpo');
+        if (!corpo || document.getElementById('boxCheckGpsVis')) return;
+        var wrap = document.createElement('label');
+        wrap.id = 'boxCheckGpsVis';
+        wrap.style.cssText = 'display:flex;align-items:center;gap:8px;background:#0f172a;border:1px solid #0284c7;padding:10px;border-radius:10px;margin:8px 0;color:#38bdf8;font-size:13px;cursor:pointer;';
+        wrap.innerHTML = '<input type="checkbox" id="chkSalvarGpsVisita" checked style="width:18px;height:18px;margin:0;" /><span>📍 Fixar minha localizacao GPS atual neste cliente</span>';
+        var primeiroBtn = corpo.querySelector('button');
+        if (primeiroBtn) corpo.insertBefore(wrap, primeiroBtn);
+      }, 50);
     };
-    corpo.insertBefore(btnGps, corpo.lastElementChild);
-  });
-  var mEl = document.getElementById('modalEdicao');
-  if (mEl) obsObs.observe(mEl, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  var origConfirmarVis = window.confirmarVisitaFinal;
+  if (typeof origConfirmarVis === 'function') {
+    window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
+      var chk = document.getElementById('chkSalvarGpsVisita');
+      var usarGps = chk && chk.checked;
+      origConfirmarVis(nomeEscolhido, criarNovo);
+      if (usarGps && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(p) {
+          var lat = p.coords.latitude, lng = p.coords.longitude;
+          buscarEnderecoPorGPS(lat, lng).then(function(end) {
+            var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === nomeEscolhido.toLowerCase(); });
+            if (cli) {
+              cli.lat = lat; cli.lng = lng;
+              if (end) cli.endereco = end;
+              salvarDB();
+              if (window.renderizarListaSemLocal) renderizarListaSemLocal();
+            }
+          });
+        }, function() {}, { enableHighAccuracy: true, timeout: 6000 });
+      }
+    };
+  }
 })();
 </script>
 <!-- FIM MODULO MAPA CLIENTES PLENASUL -->
 </body>
 </html>
+
  
   
