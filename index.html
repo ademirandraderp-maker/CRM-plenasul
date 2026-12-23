@@ -2985,33 +2985,50 @@
 })();
 </script>
 <!-- FIM MODULO RAMOS EDITAVEIS -->
-<!-- CONSERTO BOTAO ENVIAR/BAIXAR BACKUP (.JSON) -->
+<!-- CONSERTO DEFINITIVO BACKUP (.JSON) -->
 <script>
 (function() {
-  function executarBackupNativo() {
+  window.abrirBackupPlenaSul = function() {
     var dados = localStorage.getItem('rep_crm_db') || (typeof db !== 'undefined' ? JSON.stringify(db) : '{}');
     var nomeArq = 'backup_crm_plenasul_' + new Date().toISOString().slice(0, 10) + '.json';
-    var file = new File([dados], nomeArq, { type: 'application/json' });
 
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'Backup CRM PlenaSul' }).catch(function() {});
-    } else {
-      var url = URL.createObjectURL(file);
+    try {
+      var b64 = btoa(unescape(encodeURIComponent(dados)));
       var a = document.createElement('a');
-      a.href = url;
+      a.href = 'data:application/json;charset=utf-8;base64,' + b64;
       a.download = nomeArq;
       document.body.appendChild(a);
       a.click();
-      setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
-    }
-  }
+      document.body.removeChild(a);
+    } catch (e) {}
+
+    if (document.getElementById('modalBkpRapido')) return;
+    var m = document.createElement('div');
+    m.id = 'modalBkpRapido';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
+    m.innerHTML =
+      '<div style="background:#121216;border:1px solid #3f3f46;border-radius:16px;padding:16px;width:100%;max-width:500px;color:#fff;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+      '<strong style="color:#10b981;font-size:15px;">📤 Backup (.json) Gerado</strong>' +
+      '<button onclick="document.getElementById(\'modalBkpRapido\').remove()" style="background:#27272a;color:#fff;border:none;border-radius:8px;padding:6px 10px;font-weight:800;">✕</button></div>' +
+      '<p style="font-size:12px;color:#94a3b8;margin:0 0 8px;">Se o download nao iniciou no APK, toque em <b>Copiar Tudo</b> abaixo e cole no Google Docs:</p>' +
+      '<textarea id="taBkpRapido" rows="6" readonly style="width:100%;background:#09090b;color:#10b981;border:1px solid #3f3f46;border-radius:8px;padding:8px;font-size:11px;box-sizing:border-box;"></textarea>' +
+      '<button onclick="var t=document.getElementById(\'taBkpRapido\');t.select();document.execCommand(\'copy\');alert(\'✅ Backup copiado! Cole no Google Docs.\');" style="width:100%;margin-top:8px;padding:10px;background:#10b981;color:#050505;border:none;border-radius:8px;font-weight:800;cursor:pointer;">📋 Copiar Tudo Agora</button></div>';
+    document.body.appendChild(m);
+    var ta = document.getElementById('taBkpRapido');
+    if (ta) { ta.value = dados; ta.focus(); ta.select(); }
+  };
 
   document.addEventListener('click', function(ev) {
-    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (btn && btn.innerText && btn.innerText.indexOf('Backup (.json)') !== -1) {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      executarBackupNativo();
+    var el = ev.target;
+    while (el && el !== document.body) {
+      if (el.tagName === 'BUTTON' && el.innerText && el.innerText.indexOf('Backup (.json)') !== -1) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        abrirBackupPlenaSul();
+        return;
+      }
+      el = el.parentElement;
     }
   }, true);
 })();
