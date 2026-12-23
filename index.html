@@ -2176,31 +2176,34 @@
     painel.style.display = painel.style.display === 'none' ? 'block' : 'none';
   };
 
-  document.getElementById('bCrmSave').onclick = function() {
+    document.getElementById('bCrmSave').onclick = function() {
     painel.style.display = 'none';
     var obj = {};
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k && k.indexOf('fin_') !== 0 && k.indexOf('notif_') !== 0) obj[k] = localStorage.getItem(k);
+      if (k && k.indexOf('fin_') !== 0 && !/[.#$\[\]\/]/.test(k)) {
+        obj[k] = localStorage.getItem(k);
+      }
     }
-    if (!Object.keys(obj).length) return alert('Não há dados locais para salvar.');
-    fetch(dbUrl, { method: 'PUT', body: JSON.stringify(obj) })
-      .then(function(r) { alert(r.ok ? '✅ Salvo no servidor com sucesso!' : 'Erro ao salvar: ' + r.status); })
-      .catch(function() { alert('Sem conexão com a internet.'); });
+    if (!Object.keys(obj).length) return alert('Nada para salvar.');
+    fetch(dbUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) })
+      .then(function(r) { alert(r.ok ? '✅ Backup salvo na nuvem com sucesso!' : 'Erro ao salvar: ' + r.status); })
+      .catch(function() { alert('Sem conexao com a internet.'); });
   };
 
   document.getElementById('bCrmLoad').onclick = function() {
     painel.style.display = 'none';
     fetch(dbUrl).then(function(r) { return r.json(); }).then(function(rem) {
-      if (rem && typeof rem === 'object' && !rem.error && Object.keys(rem).length) {
+      if (rem && typeof rem === 'object') {
         Object.keys(rem).forEach(function(k) { localStorage.setItem(k, rem[k]); });
-        alert('✅ Dados importados do servidor! A tela vai atualizar.');
+        alert('✅ Dados importados do servidor!');
         location.reload();
       } else {
-        alert('Nenhum backup encontrado no servidor.');
+        alert('Nenhum backup encontrado na nuvem.');
       }
-    }).catch(function() { alert('Sem conexão com a internet.'); });
+    }).catch(function() { alert('Sem conexao com a internet.'); });
   };
+
 })();
 </script>
  <!-- INICIO MODULO RADAR PLENASUL -->
