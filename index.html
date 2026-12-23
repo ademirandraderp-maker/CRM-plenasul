@@ -2843,6 +2843,29 @@
 })();
 </script>
 <!-- FIM CORRECAO WHATSAPP -->
+<!-- CORRECAO ABA MAPA E PINO WAZE PLENASUL -->
+<script>
+(function() {
+  var btnAba = document.getElementById('btnAbaMapa');
+  if (btnAba) {
+    btnAba.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;gap:3px;"><span>🗺️</span><span>Carteira</span></div>';
+    btnAba.addEventListener('click', function(ev) {
+      ev.stopImmediatePropagation();
+      document.querySelectorAll('.tab').forEach(function(t) { t.style.display = 'none'; });
+      var tm = document.getElementById('tab-mapa');
+      if (tm) tm.style.display = 'block';
+      if (btnAba.parentElement) {
+        btnAba.parentElement.querySelectorAll('button').forEach(function(b) {
+          b.style.background = '#1c1c22'; b.style.color = '#f8fafc'; b.style.borderColor = '#27272a';
+        });
+      }
+      btnAba.style.background = '#10b981'; btnAba.style.color = '#050505'; btnAba.style.borderColor = '#10b981';
+      if (window.iniciarMapaClientes) window.iniciarMapaClientes();
+    }, true);
+  }
+})();
+</script>
+<!-- FIM CORRECAO ABA MAPA -->
 
 </body>
 </html>
