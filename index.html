@@ -2982,7 +2982,7 @@
 })();
 </script>
 <!-- FIM MODULO RAMOS EDITAVEIS -->
-<!-- BOTAO FLUTUANTE BACKUP + CORRECAO NUVEM 400 -->
+<!-- BACKUP FLUTUANTE + NUVEM DIVIDIDA (SEM ERRO 400) PLENASUL -->
 <style>
   #bkp-fab-btn {
     position: fixed; bottom: 22px; left: 16px; width: 52px; height: 52px;
@@ -3002,11 +3002,12 @@
 <div id="bkp-modal-box" onclick="if(event.target===this)this.classList.remove('open')">
   <div style="background:#121216;border:1px solid #3f3f46;border-radius:16px;padding:16px;width:100%;max-width:500px;color:#fff;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <strong style="color:#38bdf8;font-size:16px;">💾 Backup Manual de Emergência</strong>
+      <strong style="color:#38bdf8;font-size:16px;">💾 Backup Manual & Restauração</strong>
       <button onclick="document.getElementById('bkp-modal-box').classList.remove('open')" style="background:#27272a;color:#fff;border:none;border-radius:8px;padding:6px 10px;font-weight:800;">✕</button>
     </div>
-    <p style="font-size:12px;color:#94a3b8;margin:0 0 8px;">Toque e segure dentro da caixa abaixo, escolha <b>Selecionar tudo</b> e <b>Copiar</b> para salvar no WhatsApp ou Bloco de Notas:</p>
-    <textarea id="bkp-txt-area" rows="6" readonly style="width:100%;background:#09090b;color:#10b981;border:1px solid #3f3f46;border-radius:8px;padding:8px;font-size:11px;box-sizing:border-box;"></textarea>
+    <p style="font-size:12px;color:#94a3b8;margin:0 0 8px;">Copie o texto abaixo para guardar no Google Docs, ou cole um backup salvo para restaurar:</p>
+    <textarea id="bkp-txt-area" rows="6" style="width:100%;background:#09090b;color:#10b981;border:1px solid #3f3f46;border-radius:8px;padding:8px;font-size:11px;box-sizing:border-box;"></textarea>
+    <button onclick="restaurarBackupTexto()" style="width:100%;margin-top:8px;padding:10px;background:#10b981;color:#050505;border:none;border-radius:8px;font-weight:800;cursor:pointer;">📥 Restaurar Dados Colados Acima</button>
   </div>
 </div>
 
@@ -3015,34 +3016,77 @@
   window.abrirModalBkp = function() {
     var modal = document.getElementById('bkp-modal-box');
     var ta = document.getElementById('bkp-txt-area');
-    var dados = localStorage.getItem('rep_crm_db') || (typeof db !== 'undefined' ? JSON.stringify(db) : '{}');
-    ta.value = dados;
+    ta.value = localStorage.getItem('rep_crm_db') || (typeof db !== 'undefined' ? JSON.stringify(db) : '{}');
     modal.classList.add('open');
     setTimeout(function() { ta.focus(); ta.select(); }, 100);
   };
 
-  // Compactador para evitar Erro 400 do Firebase (limite 1MB)
+  window.restaurarBackupTexto = function() {
+    var txt = document.getElementById('bkp-txt-area').value.trim();
+    if (!txt) return alert('Cole o codigo do backup na caixa antes de restaurar.');
+    try {
+      var obj = JSON.parse(txt);
+      if (!obj || typeof obj !== 'object') throw new Error();
+      localStorage.setItem('rep_crm_db', JSON.stringify(obj));
+      if (typeof db !== 'undefined') Object.assign(db, obj);
+      if (typeof salvarDB === 'function') salvarDB();
+      alert('✅ Backup restaurado com sucesso! A pagina sera recarregada.');
+      location.reload();
+    } catch (e) {
+      alert('❌ Codigo invalido. Verifique se copiou desde o { inicial ate o } final.');
+    }
+  };
+
+  // Divide automaticamente clientes acima de 300 em um 2o documento no Firebase para nunca passar de 1MB
   var origFetch = window.fetch;
   window.fetch = function(url, opts) {
     var u = String(url || '');
-    if (u.indexOf('firestore') !== -1 && opts && opts.body && (opts.method === 'PATCH' || opts.method === 'POST')) {
-      try {
-        var parsed = JSON.parse(opts.body);
-        if (parsed && parsed.fields && parsed.fields.payload && parsed.fields.payload.stringValue) {
-          var copia = JSON.parse(parsed.fields.payload.stringValue);
-          if (Array.isArray(copia.clientes)) {
-            copia.clientes.forEach(function(c) {
-              Object.keys(c).forEach(function(k) {
-                if (c[k] === '' || c[k] === null || c[k] === undefined) delete c[k];
-              });
-              if (typeof c.lat === 'number') c.lat = Number(c.lat.toFixed(5));
-              if (typeof c.lng === 'number') c.lng = Number(c.lng.toFixed(5));
-            });
+    if (u.indexOf('firestore') !== -1 && u.indexOf('_p2') === -1) {
+      // Ao SALVAR na nuvem
+      if (opts && opts.body && (opts.method === 'PATCH' || opts.method === 'POST')) {
+        try {
+          var parsed = JSON.parse(opts.body);
+          if (parsed && parsed.fields && parsed.fields.payload && parsed.fields.payload.stringValue) {
+            var bruto = JSON.parse(parsed.fields.payload.stringValue);
+            var todosCli = Array.isArray(bruto.clientes) ? bruto.clientes : [];
+            if (todosCli.length > 300) {
+              var parte1 = todosCli.slice(0, 300);
+              var parte2 = todosCli.slice(300);
+              bruto.clientes = parte1;
+              parsed.fields.payload.stringValue = JSON.stringify(bruto);
+              opts.body = JSON.stringify(parsed);
+
+              var urlP2 = u.split('?').shift() + '_p2' + (u.indexOf('?') !== -1 ? '?' + u.split('?').pop() : '');
+              var bodyP2 = JSON.stringify({ fields: { payload: { stringValue: JSON.stringify({ clientes: parte2 }) } } });
+              origFetch.call(window, urlP2, { method: 'PATCH', headers: opts.headers, body: bodyP2 });
+            }
           }
-          parsed.fields.payload.stringValue = JSON.stringify(copia);
-          opts.body = JSON.stringify(parsed);
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
+      // Ao PUXAR da nuvem (GET)
+      if (!opts || !opts.method || opts.method === 'GET') {
+        return origFetch.call(window, url, opts).then(function(resp) {
+          if (!resp.ok) return resp;
+          var urlP2 = u.split('?').shift() + '_p2' + (u.indexOf('?') !== -1 ? '?' + u.split('?').pop() : '');
+          return resp.clone().json().then(function(json1) {
+            return origFetch.call(window, urlP2, opts).then(function(resp2) {
+              if (!resp2.ok) return resp;
+              return resp2.json().then(function(json2) {
+                try {
+                  var d1 = JSON.parse(json1.fields.payload.stringValue);
+                  var d2 = JSON.parse(json2.fields.payload.stringValue);
+                  if (Array.isArray(d2.clientes)) {
+                    d1.clientes = (d1.clientes || []).concat(d2.clientes);
+                    json1.fields.payload.stringValue = JSON.stringify(d1);
+                    return new Response(JSON.stringify(json1), { status: 200, headers: { 'Content-Type': 'application/json' } });
+                  }
+                } catch (e) {}
+                return resp;
+              });
+            }).catch(function() { return resp; });
+          }).catch(function() { return resp; });
+        });
+      }
     }
     return origFetch.call(window, url, opts);
   };
@@ -3050,4 +3094,3 @@
 </script>
 </body>
 </html>
-
