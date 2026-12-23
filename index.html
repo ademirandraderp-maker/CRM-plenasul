@@ -2732,7 +2732,7 @@
 })();
 </script>
 <!-- FIM MODULO MAPA CLIENTES PLENASUL -->
- <!-- CORRECAO BOTAO WHATSAPP PLENASUL -->
+<!-- CORRECAO BOTAO WHATSAPP PLENASUL -->
 <script>
 (function() {
   function dddPorCidade(cid) {
@@ -2745,12 +2745,31 @@
     return '41';
   }
 
-  function formatarZap(fone, cidade) {
-    var num = String(fone || '').replace(/\D/g, '');
+  window.corrigirNumeroLocal = function(fone, cidade) {
+    var num = String(fone || '').replace(/\D/g, '').replace(/^0+/, '');
     if (!num) return '';
-    if (num.length === 8 || num.length === 9) return '55' + dddPorCidade(cidade) + num;
-    if (num.length === 10 || num.length === 11) return '55' + num;
+    if ((num.length === 10 || num.length === 11) && num.indexOf('55') === 0) num = num.slice(2);
+    if ((num.length === 12 || num.length === 13) && num.indexOf('55') === 0) return num.slice(2);
+    if (num.length === 8 || num.length === 9) return dddPorCidade(cidade) + num;
     return num;
+  };
+
+  window.formatarZapPlenaSul = function(fone, cidade) {
+    var dddNum = corrigirNumeroLocal(fone, cidade);
+    return dddNum ? '55' + dddNum : '';
+  };
+
+  if (typeof db !== 'undefined' && Array.isArray(db.clientes)) {
+    var alterou = false;
+    db.clientes.forEach(function(c) {
+      if (!c.fone) return;
+      var novo = corrigirNumeroLocal(c.fone, c.cidade);
+      if (novo && novo !== String(c.fone).replace(/\D/g, '')) {
+        c.fone = novo;
+        alterou = true;
+      }
+    });
+    if (alterou && typeof salvarDB === 'function') salvarDB();
   }
 
   function abrirLinkZap(tel, texto) {
@@ -2765,7 +2784,7 @@
   window.abrirWhatsCliente = function(f) {
     var limpo = String(f || '').replace(/\D/g, '');
     var cli = (db.clientes || []).find(function(c) { return String(c.fone || '').replace(/\D/g, '') === limpo; });
-    var tel = formatarZap(limpo, cli ? cli.cidade : '');
+    var tel = formatarZapPlenaSul(limpo, cli ? cli.cidade : '');
     if (!tel) return alert('Telefone invalido.');
     abrirLinkZap(tel, '');
   };
@@ -2774,8 +2793,24 @@
     var p = (db.pedidos || []).find(function(x) { return x.id === id; });
     if (!p) return;
     var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === p.cliente.toLowerCase(); });
-    var tel = cli && cli.fone ? formatarZap(cli.fone, cli.cidade) : '';
+    var tel = cli && cli.fone ? formatarZapPlenaSul(cli.fone, cli.cidade) : '';
     abrirLinkZap(tel, 'Pedido *' + p.empresa + '*\nCliente: ' + p.cliente + '\nValor: ' + moeda(p.valor));
+  };
+
+  var openOrig = window.open;
+  window.open = function(url, target) {
+    var s = String(url || '');
+    var alvo = ['wa', 'me/'].join('.');
+    if (s.indexOf(alvo) !== -1) {
+      var partes = s.split(alvo);
+      var resto = partes.pop() || '';
+      var digitos = (resto.match(/^\d+/) || []).shift() || '';
+      if (digitos) {
+        var telCorrigido = formatarZapPlenaSul(digitos, '');
+        s = partes.join(alvo) + alvo + telCorrigido + resto.slice(digitos.length);
+      }
+    }
+    return openOrig.call(window, s, target);
   };
 })();
 </script>
