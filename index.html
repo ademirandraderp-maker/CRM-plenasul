@@ -2203,218 +2203,66 @@
   };
 })();
 </script>
-<!-- INÍCIO MÓDULO RADAR GPS & PROSPECÇÃO PLENASUL -->
+ <!-- INICIO MODULO RADAR PLENASUL -->
 <style>
   #radar-fab {
-    position: fixed; bottom: 72px; right: 16px; width: 54px; height: 54px;
-    border-radius: 50%; background: #0f766e; color: #fff; border: none;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.25); font-size: 24px; z-index: 999;
+    position: fixed; bottom: 22px; right: 16px; width: 56px; height: 56px;
+    border-radius: 50%; background: #10b981; color: #050505; border: 2px solid #059669;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.65); font-size: 24px; z-index: 9995;
     display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
   #radar-badge {
-    position: absolute; top: -4px; right: -4px; background: #dc2626; color: #fff;
-    font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 12px;
-    border: 2px solid #fff; display: none;
+    position: absolute; top: -4px; right: -4px; background: #ef4444; color: #fff;
+    font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 12px;
+    border: 2px solid #050505; display: none;
   }
   #radar-modal {
-    display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.65);
-    z-index: 1000; align-items: flex-end; justify-content: center;
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    z-index: 10000; align-items: flex-end; justify-content: center;
   }
   #radar-modal.open { display: flex; }
   .radar-sheet {
-    background: #fff; width: 100%; max-width: 600px; max-height: 85vh;
-    border-radius: 18px 18px 0 0; padding: 16px; overflow-y: auto;
-    box-shadow: 0 -4px 20px rgba(0,0,0,0.2);
+    background: #121216; color: #f8fafc; width: 100%; max-width: 600px; max-height: 85vh;
+    border-radius: 20px 20px 0 0; padding: 16px; overflow-y: auto;
+    border-top: 1px solid #3f3f46; box-shadow: 0 -6px 25px rgba(0,0,0,0.8);
   }
   .radar-header {
     display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;
+    border-bottom: 1px solid #27272a; padding-bottom: 10px; margin-bottom: 12px;
   }
   .radar-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
   .radar-tab-btn {
-    flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;
-    background: #f8fafc; font-weight: 600; font-size: 13px; cursor: pointer;
+    flex: 1; padding: 10px 8px; border-radius: 10px; border: 1px solid #27272a;
+    background: #1c1c22; color: #f8fafc; font-weight: 800; font-size: 13px; cursor: pointer;
   }
-  .radar-tab-btn.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+  .radar-tab-btn.active { background: #10b981; color: #050505; border-color: #10b981; }
   .nicho-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .nicho-btn {
-    background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
-    padding: 10px 8px; font-size: 12px; font-weight: 600; color: #0f172a;
+    background: #1c1c22; border: 1px solid #3f3f46; border-radius: 10px;
+    padding: 11px 8px; font-size: 12px; font-weight: 700; color: #f8fafc;
     text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px;
   }
-  .nicho-btn:active { background: #ccfbf1; border-color: #0f766e; }
-  .alerta-pill { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
-  .dias-45 { background: #fef3c7; color: #b45309; }
-  .dias-60 { background: #ffedd5; color: #c2410c; }
-  .dias-90 { background: #fee2e2; color: #b91c1c; }
+  .nicho-btn:active { background: #064e3b; border-color: #10b981; }
+  .alerta-pill { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
+  .dias-45 { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .dias-60 { background: rgba(249,115,22,0.25); color: #fb923c; }
+  .dias-90 { background: rgba(239,68,68,0.25); color: #f87171; }
   .radar-card {
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: #1c1c22; border: 1px solid #27272a; border-radius: 12px;
+    padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between;
+    align-items: center; gap: 8px;
   }
 </style>
 
-<button id="radar-fab" onclick="abrirRadar()" title="Radar GPS e Prospecção">
+<button id="radar-fab" onclick="abrirRadar()" title="Radar GPS e Prospeccao">
   📍<span id="radar-badge">0</span>
 </button>
 
 <div id="radar-modal" onclick="if(event.target===this)fecharRadar()">
   <div class="radar-sheet">
     <div class="radar-header">
-      <strong style="font-size:16px;color:#0f766e;">📡 Radar GPS & Prospecção</strong>
-      <button onclick="fecharRadar()" style="border:none;background:#f1f5f9;padding:6px 10px;border-radius:8px;font-weight:700;">✕</button>
-    </div>
-
-    <div class="radar-tabs">
-      <button class="radar-tab-btn active" id="btn-rtab-alertas" onclick="mudarAbaRadar('alertas')">⏳ Sem Visita (45/60/90d)</button>
-      <button class="radar-tab-btn" id="btn-rtab-gps" onclick="mudarAbaRadar('gps')">🧭 Prospectar Perto</button>
-    </div>
-
-    <div id="rtab-alertas">
-      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-        <button class="btn btn-outline btn-sm" onclick="filtrarDiasRadar(45)">+45 dias</button>
-        <button class="btn btn-outline btn-sm" onclick="filtrarDiasRadar(60)">+60 dias</button>
-        <button class="btn btn-outline btn-sm" onclick="filtrarDiasRadar(90)">+90 dias</button>
-        <button class="btn btn-outline btn-sm" onclick="filtrarDiasRadar(0)">Todos</button>
-      </div>
-      <div id="radar-lista-inativos"></div>
-    </div>
-
-    <div id="rtab-gps" style="display:none;">
-      <p style="font-size:12px;color:#64748b;margin:0 0 10px;">Toque no ramo para buscar clientes ao redor da sua posição GPS:</p>
-      <div class="nicho-grid" id="radar-nichos"></div>
-    </div>
-  </div>
-</div>
-<script>
-(function() {
-  const NICHOS_PLENASUL = [
-    { icon: '🧱', label: 'Materiais de Construção', query: 'loja de materiais de construção' },
-    { icon: '⚡', label: 'Material Elétrico', query: 'loja de material elétrico' },
-    { icon: '🚰', label: 'Material Hidráulico', query: 'loja de material hidráulico' },
-    { icon: '🔩', label: 'Ferragens', query: 'loja de ferragens' },
-    { icon: '🪵', label: 'Madeireira', query: 'madeireira' },
-    { icon: '🚪', label: 'Fabricante de Portas', query: 'fábrica de portas madeira esquadrias' },
-    { icon: '🎛️', label: 'Montadores de Painéis', query: 'montagem de painéis elétricos' },
-    { icon: '🏭', label: 'Automação Industrial', query: 'automação industrial' },
-    { icon: '💨', label: 'Compressores', query: 'loja manutenção compressores de ar' },
-    { icon: '⚙️', label: 'Loja de Bombas', query: 'loja de bombas hidráulicas motobombas' },
-    { icon: '🔑', label: 'Chaveiros', query: 'chaveiro' },
-    { icon: '🪟', label: 'Esquadrias Vidro/Alum.', query: 'esquadrias de vidro e alumínio' },
-    { icon: '🏢', label: 'Distrib. Vidro e Alum.', query: 'distribuidora de vidro e alumínio' },
-    { icon: '🏗️', label: 'Ferro e Aço', query: 'distribuidora de ferro e aço' },
-    { icon: '🚚', label: 'Atacadista Construção', query: 'distribuidor atacadista materiais de construção' }
-  ];
-
-  let filtroMinDias = 45;
-
-  function obterDadosCRM() {
-    try {
-      return JSON.parse(localStorage.getItem('rep_crm_db')) || { pedidos: [], clientes: [], despesas: [] };
-    } catch (e) {
-      return { pedidos: [], clientes: [], despesas: [] };
-    }
-  }
-
-  function calcularDiasSemVisita() {
-    const data = obterDadosCRM();
-    const hoje = new Date();
-    hoje.setHours(12, 0, 0, 0);
-    const mapa = {};
-
-    (data.clientes || []).forEach(c => {
-      if (!c.nome) return;
-      mapa[c.nome.toLowerCase().trim()] = {
-        nome: c.nome, cidade: c.cidade || '', fone: c.fone || '',
-        endereco: c.endereco || '', ultimaData: c.ultimaVisita || null
-      };
-    });
-
-    (data.pedidos || []).forEach(p => {
-      if (!p.cliente || !p.data) return;
-      const k = p.cliente.toLowerCase().trim();
-      if (!mapa[k]) {
-        mapa[k] = { nome: p.cliente, cidade: '', fone: '', endereco: '', ultimaData: p.data };
-      } else if (!mapa[k].ultimaData || p.data > mapa[k].ultimaData) {
-        mapa[k].ultimaData = p.data;
-      }
-    });
-
-    return Object.values(mapa).map(cli => {
-      let dias = 999;
-      if (cli.ultimaData) {
-        const dt = new Date(cli.ultimaData + 'T12:00:00');
-        dias = Math.floor((hoje - dt) / (1000 * 60 * 60 * 24));
-      }
-      return { ...cli, dias };
-    }).filter(c => c.dias >= 45).sort((a, b) => b.dias - a.dias);
-  }
-
-  function atualizarBadgeRadar() {
-    const total = calcularDiasSemVisita().length;
-    const badge = document.getElementById('radar-badge');
-    if (!badge) return;
-    badge.innerText = total;
-    badge.style.display = total > 0 ? 'inline-block' : 'none';
-  }
-<!-- INÍCIO MÓDULO RADAR GPS & PROSPECÇÃO PLENASUL -->
-<style>
-  #radar-fab {
-    position: fixed; bottom: 72px; right: 16px; width: 54px; height: 54px;
-    border-radius: 50%; background: #0f766e; color: #fff; border: none;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.25); font-size: 24px; z-index: 999;
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-  }
-  #radar-badge {
-    position: absolute; top: -4px; right: -4px; background: #dc2626; color: #fff;
-    font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 12px;
-    border: 2px solid #fff; display: none;
-  }
-  #radar-modal {
-    display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.65);
-    z-index: 1000; align-items: flex-end; justify-content: center;
-  }
-  #radar-modal.open { display: flex; }
-  .radar-sheet {
-    background: #fff; width: 100%; max-width: 600px; max-height: 85vh;
-    border-radius: 18px 18px 0 0; padding: 16px; overflow-y: auto;
-    box-shadow: 0 -4px 20px rgba(0,0,0,0.2);
-  }
-  .radar-header {
-    display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;
-  }
-  .radar-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-  .radar-tab-btn {
-    flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;
-    background: #f8fafc; font-weight: 600; font-size: 13px; cursor: pointer;
-  }
-  .radar-tab-btn.active { background: #0f766e; color: #fff; border-color: #0f766e; }
-  .nicho-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .nicho-btn {
-    background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;
-    padding: 10px 8px; font-size: 12px; font-weight: 600; color: #0f172a;
-    text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px;
-  }
-  .nicho-btn:active { background: #ccfbf1; border-color: #0f766e; }
-  .alerta-pill { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
-  .dias-45 { background: #fef3c7; color: #b45309; }
-  .dias-60 { background: #ffedd5; color: #c2410c; }
-  .dias-90 { background: #fee2e2; color: #b91c1c; }
-  .radar-card {
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  }
-</style>
-
-<button id="radar-fab" onclick="abrirRadar()" title="Radar GPS e Prospecção">
-  📍<span id="radar-badge">0</span>
-</button>
-
-<div id="radar-modal" onclick="if(event.target===this)fecharRadar()">
-  <div class="radar-sheet">
-    <div class="radar-header">
-      <strong style="font-size:16px;color:#0f766e;">📡 Radar GPS & Prospecção</strong>
-      <button onclick="fecharRadar()" style="border:none;background:#f1f5f9;padding:6px 10px;border-radius:8px;font-weight:700;">✕</button>
+      <strong style="font-size:16px;color:#10b981;">📡 Radar GPS & Prospeccao</strong>
+      <button onclick="fecharRadar()" style="border:1px solid #3f3f46;background:#1c1c22;color:#fff;padding:6px 12px;border-radius:8px;font-weight:800;">✕</button>
     </div>
     <div class="radar-tabs">
       <button class="radar-tab-btn active" id="btn-rtab-alertas" onclick="mudarAbaRadar('alertas')">⏳ Sem Visita (45/60/90d)</button>
@@ -2430,48 +2278,49 @@
       <div id="radar-lista-inativos"></div>
     </div>
     <div id="rtab-gps" style="display:none;">
-      <p style="font-size:12px;color:#64748b;margin:0 0 10px;">Toque no ramo para buscar clientes ao redor da sua posição GPS:</p>
+      <p style="font-size:12px;color:#94a3b8;margin:0 0 10px;">Toque no ramo para buscar lojas ao redor do seu GPS:</p>
       <div class="nicho-grid" id="radar-nichos"></div>
     </div>
   </div>
 </div>
 <script>
 (function() {
-  const NICHOS_PLENASUL = [
-    { icon: '🧱', label: 'Materiais de Construção', query: 'loja de materiais de construção' },
-    { icon: '⚡', label: 'Material Elétrico', query: 'loja de material elétrico' },
-    { icon: '🚰', label: 'Material Hidráulico', query: 'loja de material hidráulico' },
-    { icon: '🔩', label: 'Ferragens', query: 'loja de ferragens' },
-    { icon: '🪵', label: 'Madeireira', query: 'madeireira' },
-    { icon: '🚪', label: 'Fabricante de Portas', query: 'fábrica de portas madeira esquadrias' },
-    { icon: '🎛️', label: 'Montadores de Painéis', query: 'montagem de painéis elétricos' },
-    { icon: '🏭', label: 'Automação Industrial', query: 'automação industrial' },
-    { icon: '💨', label: 'Compressores', query: 'loja manutenção compressores de ar' },
-    { icon: '⚙️', label: 'Loja de Bombas', query: 'loja de bombas hidráulicas motobombas' },
-    { icon: '🔑', label: 'Chaveiros', query: 'chaveiro' },
-    { icon: '🪟', label: 'Esquadrias Vidro/Alum.', query: 'esquadrias de vidro e alumínio' },
-    { icon: '🏢', label: 'Distrib. Vidro e Alum.', query: 'distribuidora de vidro e alumínio' },
-    { icon: '🏗️', label: 'Ferro e Aço', query: 'distribuidora de ferro e aço' },
-    { icon: '🚚', label: 'Atacadista Construção', query: 'distribuidor atacadista materiais de construção' }
+  var NICHOS = [
+    { i: '🧱', l: 'Materiais de Construcao', q: 'loja de materiais de construcao' },
+    { i: '⚡', l: 'Material Eletrico', q: 'loja de material eletrico' },
+    { i: '🚰', l: 'Material Hidraulico', q: 'loja de material hidraulico' },
+    { i: '🔩', l: 'Ferragens', q: 'loja de ferragens' },
+    { i: '🪵', l: 'Madeireira', q: 'madeireira' },
+    { i: '🚪', l: 'Fabricante de Portas', q: 'fabrica de portas madeira esquadrias' },
+    { i: '🎛️', l: 'Montadores de Paineis', q: 'montagem de paineis eletricos' },
+    { i: '🏭', l: 'Automacao Industrial', q: 'automacao industrial' },
+    { i: '💨', l: 'Compressores', q: 'loja manutencao compressores de ar' },
+    { i: '⚙️', l: 'Loja de Bombas', q: 'loja de bombas hidraulicas motobombas' },
+    { i: '🔑', l: 'Chaveiros', q: 'chaveiro' },
+    { i: '🪟', l: 'Esquadrias Vidro/Alum.', q: 'esquadrias de vidro e aluminio' },
+    { i: '🏢', l: 'Distrib. Vidro e Alum.', q: 'distribuidora de vidro e aluminio' },
+    { i: '🏗️', l: 'Ferro e Aco', q: 'distribuidora de ferro e aco' },
+    { i: '🚚', l: 'Atacadista Construcao', q: 'distribuidor atacadista materiais de construcao' }
   ];
 
-  let filtroMinDias = 45;
+  var filtroMinDias = 45;
 
   function obterDadosCRM() {
+    if (typeof db !== 'undefined' && db) return db;
     try {
-      return JSON.parse(localStorage.getItem('rep_crm_db')) || { pedidos: [], clientes: [], despesas: [] };
+      return JSON.parse(localStorage.getItem('rep_crm_db')) || { pedidos: [], clientes: [], visitas: [] };
     } catch (e) {
-      return { pedidos: [], clientes: [], despesas: [] };
+      return { pedidos: [], clientes: [], visitas: [] };
     }
   }
 
   function calcularDiasSemVisita() {
-    const data = obterDadosCRM();
-    const hoje = new Date();
+    var data = obterDadosCRM();
+    var hoje = new Date();
     hoje.setHours(12, 0, 0, 0);
-    const mapa = {};
+    var mapa = {};
 
-    (data.clientes || []).forEach(c => {
+    (data.clientes || []).forEach(function(c) {
       if (!c.nome) return;
       mapa[c.nome.toLowerCase().trim()] = {
         nome: c.nome, cidade: c.cidade || '', fone: c.fone || '',
@@ -2479,9 +2328,19 @@
       };
     });
 
-    (data.pedidos || []).forEach(p => {
+    (data.visitas || []).forEach(function(v) {
+      if (!v.cliente || !v.data) return;
+      var k = v.cliente.toLowerCase().trim();
+      if (!mapa[k]) {
+        mapa[k] = { nome: v.cliente, cidade: '', fone: '', endereco: '', ultimaData: v.data };
+      } else if (!mapa[k].ultimaData || v.data > mapa[k].ultimaData) {
+        mapa[k].ultimaData = v.data;
+      }
+    });
+
+    (data.pedidos || []).forEach(function(p) {
       if (!p.cliente || !p.data) return;
-      const k = p.cliente.toLowerCase().trim();
+      var k = p.cliente.toLowerCase().trim();
       if (!mapa[k]) {
         mapa[k] = { nome: p.cliente, cidade: '', fone: '', endereco: '', ultimaData: p.data };
       } else if (!mapa[k].ultimaData || p.data > mapa[k].ultimaData) {
@@ -2489,19 +2348,25 @@
       }
     });
 
-    return Object.values(mapa).map(cli => {
-      let dias = 999;
+    var res = [];
+    Object.keys(mapa).forEach(function(k) {
+      var cli = mapa[k];
+      var dias = 999;
       if (cli.ultimaData) {
-        const dt = new Date(cli.ultimaData + 'T12:00:00');
-        dias = Math.floor((hoje - dt) / (1000 * 60 * 60 * 24));
+        var dt = new Date(cli.ultimaData + 'T12:00:00');
+        dias = Math.floor((hoje - dt) / 86400000);
       }
-      return { ...cli, dias };
-    }).filter(c => c.dias >= 45).sort((a, b) => b.dias - a.dias);
+      if (dias >= 45) {
+        cli.dias = dias;
+        res.push(cli);
+      }
+    });
+    return res.sort(function(a, b) { return b.dias - a.dias; });
   }
 
   function atualizarBadgeRadar() {
-    const total = calcularDiasSemVisita().length;
-    const badge = document.getElementById('radar-badge');
+    var total = calcularDiasSemVisita().length;
+    var badge = document.getElementById('radar-badge');
     if (!badge) return;
     badge.innerText = total;
     badge.style.display = total > 0 ? 'inline-block' : 'none';
@@ -2509,11 +2374,13 @@
 
   window.abrirRadar = function() {
     document.getElementById('radar-modal').classList.add('open');
-    const grid = document.getElementById('radar-nichos');
+    var grid = document.getElementById('radar-nichos');
     if (grid && !grid.innerHTML) {
-      grid.innerHTML = NICHOS_PLENASUL.map(n =>
-        `<button class="nicho-btn" onclick="prospectarNoMapa('${n.query}')"><span>${n.icon}</span><span>${n.label}</span></button>`
-      ).join('');
+      var htmlNichos = '';
+      NICHOS.forEach(function(n) {
+        htmlNichos += '<button class="nicho-btn" onclick="prospectarNoMapa(\'' + n.q + '\')"><span>' + n.i + '</span><span>' + n.l + '</span></button>';
+      });
+      grid.innerHTML = htmlNichos;
     }
     renderizarInativos();
   };
@@ -2533,84 +2400,82 @@
     filtroMinDias = dias;
     renderizarInativos();
   };
+
   window.marcarVisitaHoje = function(nomeCliente) {
-    const data = obterDadosCRM();
-    const hojeStr = new Date().toISOString().split('T')[0];
-    let achou = false;
-    (data.clientes || []).forEach(c => {
+    var data = obterDadosCRM();
+    var hojeStr = new Date().toISOString().split('T')[0];
+    data.visitas = data.visitas || [];
+    data.visitas.unshift({ id: Date.now(), cliente: nomeCliente, data: hojeStr, status: 'Visita de Rotina', obs: 'Registrada pelo Radar GPS' });
+    (data.clientes || []).forEach(function(c) {
       if (c.nome && c.nome.toLowerCase().trim() === nomeCliente.toLowerCase().trim()) {
         c.ultimaVisita = hojeStr;
-        achou = true;
       }
     });
-    if (!achou) {
-      data.clientes = data.clientes || [];
-      data.clientes.push({ id: Date.now(), nome: nomeCliente, cidade: '', fone: '', endereco: '', ultimaVisita: hojeStr });
-    }
-    localStorage.setItem('rep_crm_db', JSON.stringify(data));
+    if (typeof salvarDB === 'function') salvarDB();
+    else localStorage.setItem('rep_crm_db', JSON.stringify(data));
     renderizarInativos();
     atualizarBadgeRadar();
   };
 
   window.prospectarNoMapa = function(termo) {
-    const abrir = (coords) => {
-      const q = encodeURIComponent(termo);
-      const base = ['https://www', 'google', 'com/maps/search/'].join('.');
-      const url = coords
+    var abrir = function(coords) {
+      var q = encodeURIComponent(termo);
+      var base = ['https://www', 'google', 'com/maps/search/'].join('.');
+      var url = coords
         ? base + q + '/@' + coords.latitude + ',' + coords.longitude + ',14z'
         : base + '?api=1&query=' + q;
       window.open(url, '_blank');
     };
     if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(p => abrir(p.coords), () => abrir(null), { timeout: 4000 });
+      navigator.geolocation.getCurrentPosition(function(p) { abrir(p.coords); }, function() { abrir(null); }, { timeout: 4000 });
     } else {
       abrir(null);
     }
   };
 
   function renderizarInativos() {
-    const box = document.getElementById('radar-lista-inativos');
+    var box = document.getElementById('radar-lista-inativos');
     if (!box) return;
-    const todos = calcularDiasSemVisita();
-    const lista = filtroMinDias === 0 ? todos : todos.filter(c => c.dias >= filtroMinDias);
+    var todos = calcularDiasSemVisita();
+    var lista = filtroMinDias === 0 ? todos : todos.filter(function(c) { return c.dias >= filtroMinDias; });
 
     if (!lista.length) {
-      box.innerHTML = '<p style="font-size:13px;color:#64748b;text-align:center;padding:16px 0;">Nenhum cliente nesse filtro de dias sem visita.</p>';
+      box.innerHTML = '<p style="font-size:13px;color:#94a3b8;text-align:center;padding:16px 0;">Nenhum cliente nesse filtro de dias sem visita.</p>';
       return;
     }
 
-    const baseMaps = ['https://www', 'google', 'com/maps/search/?api=1&query='].join('.');
-    const baseWa = ['https://wa', 'me/55'].join('.');
+    var baseMaps = ['https://www', 'google', 'com/maps/search/?api=1&query='].join('.');
+    var baseWa = ['https://wa', 'me/55'].join('.');
+    var htmlCards = '';
 
-    box.innerHTML = lista.map(c => {
-      const cls = c.dias >= 90 ? 'dias-90' : (c.dias >= 60 ? 'dias-60' : 'dias-45');
-      const txt = c.dias === 999 ? 'Sem pedido/visita' : c.dias + 'd sem visita';
-      const tel = (c.fone || '').replace(/\D/g, '');
-      const btnW = tel ? `<button class="btn btn-outline btn-sm" onclick="window.open('${baseWa + tel}','_blank')">Whats</button>` : '';
-      const dest = encodeURIComponent(c.endereco || (c.nome + ' ' + c.cidade));
-      const btnR = `<button class="btn btn-outline btn-sm" onclick="window.open('${baseMaps + dest}','_blank')">Rota</button>`;
-      const btnV = `<button class="btn btn-outline btn-sm" style="color:#16a34a;border-color:#16a34a;" onclick="marcarVisitaHoje('${c.nome.replace(/'/g, "\\'")}')">✓ Visitei</button>`;
+    lista.forEach(function(c) {
+      var cls = c.dias >= 90 ? 'dias-90' : (c.dias >= 60 ? 'dias-60' : 'dias-45');
+      var txt = c.dias === 999 ? 'Sem pedido/visita' : c.dias + 'd sem visita';
+      var tel = (c.fone || '').replace(/\D/g, '');
+      var btnW = tel ? '<button class="btn btn-outline btn-sm" onclick="window.open(\'' + baseWa + tel + '\',\'_blank\')">Whats</button>' : '';
+      var dest = encodeURIComponent(c.endereco || (c.nome + ' ' + c.cidade));
+      var btnR = '<button class="btn btn-outline btn-sm" onclick="window.open(\'' + baseMaps + dest + '\',\'_blank\')">Rota</button>';
+      var safeNome = c.nome.replace(/'/g, '');
+      var btnV = '<button class="btn btn-outline btn-sm" style="color:#10b981;border-color:#10b981;" onclick="marcarVisitaHoje(\'' + safeNome + '\')">✓ Visitei</button>';
 
-      return `<div class="radar-card">
-        <div>
-          <span class="alerta-pill ${cls}">${txt}</span>
-          <div style="font-weight:700;font-size:14px;margin-top:3px;">${c.nome}</div>
-          <div style="font-size:11px;color:#64748b;">${c.cidade || 'Cidade não inf.'} • Última: ${c.ultimaData ? c.ultimaData.split('-').reverse().join('/') : 'Nunca'}</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <div style="display:flex;gap:4px;">${btnW}${btnR}</div>
-          ${btnV}
-        </div>
-      </div>`;
-    }).join('');
+      htmlCards += '<div class="radar-card">' +
+        '<div><span class="alerta-pill ' + cls + '">' + txt + '</span>' +
+        '<div style="font-weight:800;font-size:14px;margin-top:4px;color:#fff;">' + c.nome + '</div>' +
+        '<div style="font-size:11px;color:#94a3b8;">' + (c.cidade || 'Cidade nao inf.') + ' • Ultima: ' + (c.ultimaData ? c.ultimaData.split('-').reverse().join('/') : 'Nunca') + '</div></div>' +
+        '<div style="display:flex;flex-direction:column;gap:4px;"><div style="display:flex;gap:4px;">' + btnW + btnR + '</div>' + btnV + '</div>' +
+        '</div>';
+    });
+    box.innerHTML = htmlCards;
   }
 
   atualizarBadgeRadar();
   setInterval(atualizarBadgeRadar, 5000);
 })();
 </script>
-<!-- FIM MÓDULO RADAR GPS & PROSPECÇÃO PLENASUL -->
-
+<!-- FIM MODULO RADAR PLENASUL -->
 </body>
 </html>
-  
+ 
+
+
+
