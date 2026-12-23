@@ -2572,6 +2572,7 @@
       bounds.push([Number(c.lat), Number(c.lng)]);
     });
     if (bounds.length) mapaObj.fitBounds(bounds, { padding: new Array(20, 20), maxZoom: 14 });
+  }
   window.renderizarListaSemLocal = function() {
     var todos = db.clientes || [];
     var com = todos.filter(function(c) { return c.lat && c.lng; });
