@@ -2866,6 +2866,122 @@
 })();
 </script>
 <!-- FIM CORRECAO ABA MAPA -->
+<!-- MODULO RAMOS EDITAVEIS RADAR PLENASUL -->
+<script>
+(function() {
+  var CHAVE_NICHOS = 'plenasul_nichos_v1';
+  var PADROES = [
+    { i: '🧱', l: 'Materiais de Construcao', q: 'loja de materiais de construcao' },
+    { i: '⚡', l: 'Material Eletrico', q: 'loja de material eletrico' },
+    { i: '🚰', l: 'Material Hidraulico', q: 'loja de material hidraulico' },
+    { i: '🔩', l: 'Ferragens', q: 'loja de ferragens' },
+    { i: '🪵', l: 'Madeireira', q: 'madeireira' },
+    { i: '🚪', l: 'Fabricante de Portas', q: 'fabrica de portas madeira esquadrias' },
+    { i: '🎛️', l: 'Montadores de Paineis', q: 'montagem de paineis eletricos' },
+    { i: '🏭', l: 'Automacao Industrial', q: 'automacao industrial' },
+    { i: '💨', l: 'Compressores', q: 'loja manutencao compressores de ar' },
+    { i: '⚙️', l: 'Loja de Bombas', q: 'loja de bombas hidraulicas motobombas' },
+    { i: '🔑', l: 'Chaveiros', q: 'chaveiro' },
+    { i: '🪟', l: 'Esquadrias Vidro/Alum.', q: 'esquadrias de vidro e aluminio' },
+    { i: '🏢', l: 'Distrib. Vidro e Alum.', q: 'distribuidora de vidro e aluminio' },
+    { i: '🏗️', l: 'Ferro e Aco', q: 'distribuidora de ferro e aco' },
+    { i: '🚚', l: 'Atacadista Construcao', q: 'distribuidor atacadista materiais de construcao' }
+  ];
+
+  var modoEdicao = false;
+
+  function lerNichos() {
+    try {
+      var salvo = JSON.parse(localStorage.getItem(CHAVE_NICHOS));
+      if (Array.isArray(salvo) && salvo.length) return salvo;
+    } catch (e) {}
+    return PADROES.slice();
+  }
+
+  function salvarNichos(lista) {
+    localStorage.setItem(CHAVE_NICHOS, JSON.stringify(lista));
+  }
+
+  window.renderizarNichosEditaveis = function() {
+    var grid = document.getElementById('radar-nichos');
+    var abaGps = document.getElementById('rtab-gps');
+    if (!grid || !abaGps) return;
+
+    if (!document.getElementById('boxAddNicho')) {
+      var box = document.createElement('div');
+      box.id = 'boxAddNicho';
+      box.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px solid #27272a;';
+      box.innerHTML =
+        '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
+        '<input type="text" id="novoNichoTxt" placeholder="Novo ramo (ex: Serralheria)..." style="flex:1;padding:10px;font-size:13px;" />' +
+        '<button onclick="adicionarNichoRadar()" style="background:#10b981;color:#050505;border:none;border-radius:10px;padding:0 12px;font-weight:800;font-size:13px;cursor:pointer;">+ Add</button>' +
+        '</div>' +
+        '<button id="btnToggleEdNicho" onclick="alternarEdicaoNichos()" style="width:100%;background:#1c1c22;color:#94a3b8;border:1px solid #27272a;border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer;">✏️ Editar / Apagar Ramos</button>';
+      abaGps.appendChild(box);
+    }
+
+    var lista = lerNichos();
+    grid.innerHTML = lista.map(function(n, idx) {
+      if (modoEdicao) {
+        return '<div class="nicho-btn" style="justify-content:space-between;border-color:#f59e0b;">' +
+          '<span onclick="renomearNichoRadar(' + idx + ')" style="flex:1;cursor:pointer;">✏️ ' + n.l + '</span>' +
+          '<button onclick="excluirNichoRadar(' + idx + ')" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:3px 7px;font-weight:800;font-size:11px;cursor:pointer;">✕</button>' +
+          '</div>';
+      }
+      return '<button class="nicho-btn" onclick="prospectarNoMapa(\'' + n.q.replace(/'/g, '') + '\')"><span>' + n.i + '</span><span>' + n.l + '</span></button>';
+    }).join('');
+  };
+
+  window.adicionarNichoRadar = function() {
+    var inp = document.getElementById('novoNichoTxt');
+    var nome = inp ? inp.value.trim() : '';
+    if (!nome) return;
+    var lista = lerNichos();
+    lista.push({ i: '📌', l: nome, q: nome.toLowerCase() });
+    salvarNichos(lista);
+    inp.value = '';
+    renderizarNichosEditaveis();
+    if (window.prospectarNoMapa) window.prospectarNoMapa(nome.toLowerCase());
+  };
+
+  window.alternarEdicaoNichos = function() {
+    modoEdicao = !modoEdicao;
+    var btn = document.getElementById('btnToggleEdNicho');
+    if (btn) btn.innerText = modoEdicao ? '✅ Concluir Edicao' : '✏️ Editar / Apagar Ramos';
+    renderizarNichosEditaveis();
+  };
+
+  window.renomearNichoRadar = function(idx) {
+    var lista = lerNichos();
+    var item = lista.slice(idx, idx + 1).shift();
+    if (!item) return;
+    var novo = prompt('Novo nome para este ramo:', item.l);
+    if (novo && novo.trim()) {
+      item.l = novo.trim();
+      item.q = novo.trim().toLowerCase();
+      salvarNichos(lista);
+      renderizarNichosEditaveis();
+    }
+  };
+
+  window.excluirNichoRadar = function(idx) {
+    var lista = lerNichos();
+    var item = lista.slice(idx, idx + 1).shift();
+    if (!item) return;
+    if (!confirm('Remover "' + item.l + '" da lista?')) return;
+    lista.splice(idx, 1);
+    salvarNichos(lista);
+    renderizarNichosEditaveis();
+  };
+
+  var abrirOrig = window.abrirRadar;
+  window.abrirRadar = function() {
+    if (abrirOrig) abrirOrig();
+    renderizarNichosEditaveis();
+  };
+})();
+</script>
+<!-- FIM MODULO RAMOS EDITAVEIS -->
 
 </body>
 </html>
