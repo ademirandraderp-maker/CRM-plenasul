@@ -3034,5 +3034,61 @@
 })();
 </script>
 <!-- FIM CONSERTO BACKUP -->
+<!-- FIXAR GPS TAMBEM EM CLIENTE NOVO NA VISITA -->
+<script>
+(function() {
+  var modal = document.getElementById('modalEdicao');
+  var corpo = document.getElementById('modalCorpo');
+  if (!modal || !corpo) return;
+
+  function injetarCheckGps() {
+    if (!modal.classList.contains('open')) return;
+    if (document.getElementById('boxCheckGpsVis')) return;
+    var txt = corpo.innerText || '';
+    if (txt.indexOf('Cadastrar e Salvar') === -1 && txt.indexOf('deseja salvar') === -1) return;
+
+    var wrap = document.createElement('label');
+    wrap.id = 'boxCheckGpsVis';
+    wrap.style.cssText = 'display:flex;align-items:center;gap:8px;background:#0f172a;border:1px solid #0284c7;padding:10px;border-radius:10px;margin:10px 0;color:#38bdf8;font-size:13px;cursor:pointer;';
+    wrap.innerHTML = '<input type="checkbox" id="chkSalvarGpsVisita" checked style="width:18px;height:18px;margin:0;" /><span>📍 Fixar minha localizacao GPS atual neste cliente</span>';
+
+    var btnVerde = corpo.querySelector('button');
+    if (btnVerde) {
+      corpo.insertBefore(wrap, btnVerde);
+      btnVerde.addEventListener('click', function() {
+        var chk = document.getElementById('chkSalvarGpsVisita');
+        if (!chk || !chk.checked || !navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(function(p) {
+          var lat = p.coords.latitude, lng = p.coords.longitude;
+          var host = ['https://nominatim', 'openstreetmap', 'org/reverse'].join('.');
+          fetch(host + '?format=json&lat=' + lat + '&lon=' + lng)
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+              var end = '';
+              if (d && d.address) {
+                var a = d.address;
+                end = [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb, a.city || a.town || a.village || ''].filter(Boolean).join(' - ');
+              }
+              setTimeout(function() {
+                var ult = (db.visitas || []).slice(0, 1).shift();
+                if (!ult) return;
+                var cli = (db.clientes || []).find(function(c) { return c.nome.toLowerCase() === ult.cliente.toLowerCase(); });
+                if (cli) {
+                  cli.lat = lat; cli.lng = lng;
+                  if (end && !cli.endereco) cli.endereco = end;
+                  if (typeof salvarDB === 'function') salvarDB();
+                  if (typeof renderizarListaSemLocal === 'function') renderizarListaSemLocal();
+                }
+              }, 250);
+            }).catch(function() {});
+        }, function() {}, { enableHighAccuracy: true, timeout: 6000 });
+      }, true);
+    }
+  }
+
+  new MutationObserver(injetarCheckGps).observe(corpo, { childList: true });
+})();
+</script>
+<!-- FIM FIXAR GPS CLIENTE NOVO -->
 </body>
 </html>
