@@ -3289,16 +3289,47 @@
 })();
 </script>
 <!-- FIM VINCULAR FANTASIA + COMPROVANTE DEFINITIVO -->
+  <!-- GATILHO INFALIVEL DO COMPROVANTE NA ABA RESUMO -->
+<script>
+(function() {
+  var qtdVis = (typeof db !== 'undefined' && Array.isArray(db.visitas)) ? db.visitas.length : 0;
+  var qtdPed = (typeof db !== 'undefined' && Array.isArray(db.pedidos)) ? db.pedidos.length : 0;
+  var qtdDesp = (typeof db !== 'undefined' && Array.isArray(db.despesas)) ? db.despesas.length : 0;
+
+  var setItemBase = localStorage.setItem;
+  localStorage.setItem = function(chave, valor) {
+    setItemBase.apply(this, arguments);
+    if (chave !== 'rep_crm_db') return;
+    try {
+      var novo = JSON.parse(valor);
+      var abaHome = document.getElementById('tab-home');
+      var visivel = abaHome && abaHome.style.display !== 'none';
+
+      if (Array.isArray(novo.visitas) && novo.visitas.length > qtdVis) {
+        var v = novo.visitas.slice(0, 1).shift();
+        if (visivel && typeof window.mostrarComprovanteAssistente === 'function') {
+          window.mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
+        }
+      }
+      if (Array.isArray(novo.pedidos) && novo.pedidos.length > qtdPed) {
+        var p = novo.pedidos.slice(0, 1).shift();
+        if (visivel && typeof window.mostrarComprovanteAssistente === 'function') {
+          window.mostrarComprovanteAssistente('📦 Resumo do Pedido Registrado', p.cliente, (p.empresa || '') + ' • R$ ' + Number(p.valor || 0).toFixed(2), p.obs || '');
+        }
+      }
+      if (Array.isArray(novo.despesas) && novo.despesas.length > qtdDesp) {
+        var d = novo.despesas.slice(0, 1).shift();
+        if (visivel && typeof window.mostrarComprovanteAssistente === 'function') {
+          window.mostrarComprovanteAssistente('💰 Resumo da Despesa Registrada', d.desc || d.cat || 'Despesa', 'R$ ' + Number(d.valor || 0).toFixed(2), d.data || '');
+        }
+      }
+      qtdVis = Array.isArray(novo.visitas) ? novo.visitas.length : 0;
+      qtdPed = Array.isArray(novo.pedidos) ? novo.pedidos.length : 0;
+      qtdDesp = Array.isArray(novo.despesas) ? novo.despesas.length : 0;
+    } catch (e) {}
+  };
+})();
+</script>
+<!-- FIM GATILHO COMPROVANTE -->
 </body>
 </html>
-
-
-
-
-
-
-
- 
-
-    
-      
