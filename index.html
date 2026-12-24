@@ -3331,23 +3331,81 @@
 })();
 </script>
 <!-- FIM GATILHO COMPROVANTE -->
-<!-- MODULO RELATORIOS ESPECIFICOS (GASTOS, PEDIDOS, VISITAS, CLIENTES) -->
+<!-- MODULO RELATORIOS ESPECIFICOS COM PERIODO (MES ATUAL / ANUAL / PERSONALIZADO) -->
 <script>
 (function() {
   var cardRel = document.getElementById('cardRelatorioGeral');
   if (cardRel && !document.getElementById('selTipoRelatorio')) {
     var pDesc = cardRel.querySelector('p');
-    var sel = document.createElement('select');
-    sel.id = 'selTipoRelatorio';
-    sel.style.cssText = 'margin-bottom:10px;border-color:#10b981;font-weight:800;';
-    sel.innerHTML =
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'margin-bottom:10px;';
+    wrap.innerHTML =
+      '<select id="selTipoRelatorio" style="margin-bottom:8px;border-color:#10b981;font-weight:800;">' +
       '<option value="geral">📊 Relatorio Geral Completo</option>' +
       '<option value="despesas">⛽ Somente Gastos (Despesas)</option>' +
       '<option value="pedidos">💰 Somente Pedidos e Comissoes</option>' +
       '<option value="visitas">🚗 Somente Visitas e Atendimentos</option>' +
-      '<option value="clientes">👥 Carteira de Clientes</option>';
-    if (pDesc && pDesc.nextSibling) cardRel.insertBefore(sel, pDesc.nextSibling);
-    else cardRel.appendChild(sel);
+      '<option value="clientes">👥 Carteira de Clientes</option>' +
+      '</select>' +
+      '<select id="selPeriodoRelatorio" onchange="alternarDatasRelatorio()" style="border-color:#38bdf8;font-weight:800;">' +
+      '<option value="mes_atual" selected>📅 Periodo: Mes Atual</option>' +
+      '<option value="anual">🗓️ Periodo: Anual (Ano Atual)</option>' +
+      '<option value="personalizado">🔍 Periodo Selecionado (De / Ate)</option>' +
+      '<option value="tudo">♾️ Todo o Historico</option>' +
+      '</select>' +
+      '<div id="boxDatasRelatorio" class="grid-2" style="display:none;margin-top:8px;">' +
+      '<div><label style="margin-top:2px;font-size:12px;">Data Inicio</label><input type="date" id="relDataIni" value="' + hojeISO().slice(0, 8) + '01" /></div>' +
+      '<div><label style="margin-top:2px;font-size:12px;">Data Fim</label><input type="date" id="relDataFim" value="' + hojeISO() + '" /></div>' +
+      '</div>';
+
+    if (pDesc && pDesc.nextSibling) cardRel.insertBefore(wrap, pDesc.nextSibling);
+    else cardRel.appendChild(wrap);
+  }
+
+  window.alternarDatasRelatorio = function() {
+    var per = document.getElementById('selPeriodoRelatorio') ? document.getElementById('selPeriodoRelatorio').value : 'mes_atual';
+    var box = document.getElementById('boxDatasRelatorio');
+    if (box) box.style.display = per === 'personalizado' ? 'grid' : 'none';
+  };
+
+  function filtrarPorPeriodo(lista) {
+    var arr = Array.isArray(lista) ? lista : new Array();
+    var per = document.getElementById('selPeriodoRelatorio') ? document.getElementById('selPeriodoRelatorio').value : 'mes_atual';
+    var hoje = typeof hojeISO === 'function' ? hojeISO() : new Date().toISOString().slice(0, 10);
+
+    if (per === 'mes_atual') {
+      var mes = hoje.slice(0, 7);
+      return arr.filter(function(item) { return String(item.data || '').indexOf(mes) === 0; });
+    }
+    if (per === 'anual') {
+      var ano = hoje.slice(0, 4);
+      return arr.filter(function(item) { return String(item.data || '').indexOf(ano) === 0; });
+    }
+    if (per === 'personalizado') {
+      var ini = document.getElementById('relDataIni') ? document.getElementById('relDataIni').value : '';
+      var fim = document.getElementById('relDataFim') ? document.getElementById('relDataFim').value : '';
+      return arr.filter(function(item) {
+        var d = String(item.data || '');
+        if (!d) return false;
+        if (ini && d < ini) return false;
+        if (fim && d > fim) return false;
+        return true;
+      });
+    }
+    return arr;
+  }
+
+  function textoPeriodoAtual() {
+    var per = document.getElementById('selPeriodoRelatorio') ? document.getElementById('selPeriodoRelatorio').value : 'mes_atual';
+    var hoje = typeof hojeISO === 'function' ? hojeISO() : new Date().toISOString().slice(0, 10);
+    if (per === 'mes_atual') return 'Mes Atual (' + hoje.slice(5, 7) + '/' + hoje.slice(0, 4) + ')';
+    if (per === 'anual') return 'Anual (' + hoje.slice(0, 4) + ')';
+    if (per === 'personalizado') {
+      var ini = (document.getElementById('relDataIni').value || '').split('-').reverse().join('/');
+      var fim = (document.getElementById('relDataFim').value || '').split('-').reverse().join('/');
+      return 'Periodo: ' + ini + ' a ' + fim;
+    }
+    return 'Todo o Historico';
   }
 
   function moedaRel(v) {
@@ -3366,14 +3424,15 @@
 
   window.gerarRelatorioExcel = function() {
     var tipo = document.getElementById('selTipoRelatorio') ? document.getElementById('selTipoRelatorio').value : 'geral';
-    var peds = (typeof db !== 'undefined' && Array.isArray(db.pedidos)) ? db.pedidos : new Array();
-    var vis = (typeof db !== 'undefined' && Array.isArray(db.visitas)) ? db.visitas : new Array();
-    var desp = (typeof db !== 'undefined' && Array.isArray(db.despesas)) ? db.despesas : new Array();
+    var peds = filtrarPorPeriodo(typeof db !== 'undefined' ? db.pedidos : new Array());
+    var vis = filtrarPorPeriodo(typeof db !== 'undefined' ? db.visitas : new Array());
+    var desp = filtrarPorPeriodo(typeof db !== 'undefined' ? db.despesas : new Array());
     var clis = (typeof db !== 'undefined' && Array.isArray(db.clientes)) ? db.clientes : new Array();
+    var labelPer = textoPeriodoAtual();
     var csv = '';
 
     if (tipo === 'despesas') {
-      csv = 'RELATORIO DE GASTOS (DESPESAS) - CRM PLENASUL\nData;Categoria;Descricao;Valor\n';
+      csv = 'RELATORIO DE GASTOS - ' + labelPer + '\nData;Categoria;Descricao;Valor\n';
       desp.forEach(function(d) {
         csv += [d.data || '', d.cat || d.categoria || '', (d.desc || '').replace(/;/g, ','), String(d.valor || 0).replace('.', ',')].join(';') + '\n';
       });
@@ -3381,7 +3440,7 @@
       return;
     }
     if (tipo === 'pedidos') {
-      csv = 'RELATORIO DE PEDIDOS E COMISSOES - CRM PLENASUL\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
+      csv = 'RELATORIO DE PEDIDOS - ' + labelPer + '\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
       peds.forEach(function(p) {
         csv += [p.data || '', p.cliente || '', p.empresa || '', String(p.valor || 0).replace('.', ','), String(p.comissao || 0).replace('.', ','), p.status || ''].join(';') + '\n';
       });
@@ -3389,7 +3448,7 @@
       return;
     }
     if (tipo === 'visitas') {
-      csv = 'RELATORIO DE VISITAS - CRM PLENASUL\nData;Cliente;Status;Observacoes\n';
+      csv = 'RELATORIO DE VISITAS - ' + labelPer + '\nData;Cliente;Status;Observacoes\n';
       vis.forEach(function(v) {
         csv += [v.data || '', v.cliente || '', v.status || '', (v.obs || '').replace(/;/g, ',')].join(';') + '\n';
       });
@@ -3405,7 +3464,7 @@
       return;
     }
 
-    csv = 'RELATORIO GERAL - CRM PLENASUL\n\n=== PEDIDOS E COMISSOES ===\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
+    csv = 'RELATORIO GERAL - ' + labelPer + '\n\n=== PEDIDOS E COMISSOES ===\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
     peds.forEach(function(p) {
       csv += [p.data || '', p.cliente || '', p.empresa || '', String(p.valor || 0).replace('.', ','), String(p.comissao || 0).replace('.', ','), p.status || ''].join(';') + '\n';
     });
@@ -3419,21 +3478,22 @@
     });
     baixarCsvSeguro(csv, 'relatorio-geral-plenasul.csv');
   };
-
   window.gerarRelatorioPDF = function() {
     var tipo = document.getElementById('selTipoRelatorio') ? document.getElementById('selTipoRelatorio').value : 'geral';
-    var peds = (typeof db !== 'undefined' && Array.isArray(db.pedidos)) ? db.pedidos : new Array();
-    var vis = (typeof db !== 'undefined' && Array.isArray(db.visitas)) ? db.visitas : new Array();
-    var desp = (typeof db !== 'undefined' && Array.isArray(db.despesas)) ? db.despesas : new Array();
+    var peds = filtrarPorPeriodo(typeof db !== 'undefined' ? db.pedidos : new Array());
+    var vis = filtrarPorPeriodo(typeof db !== 'undefined' ? db.visitas : new Array());
+    var desp = filtrarPorPeriodo(typeof db !== 'undefined' ? db.despesas : new Array());
     var clis = (typeof db !== 'undefined' && Array.isArray(db.clientes)) ? db.clientes : new Array();
+    var labelPer = textoPeriodoAtual();
 
     var totV = peds.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
     var totC = peds.reduce(function(s, x) { return s + Number(x.comissao || 0); }, 0);
     var totD = desp.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
 
     var titulos = { geral: 'Relatorio Geral', despesas: 'Relatorio de Gastos (Despesas)', pedidos: 'Relatorio de Pedidos e Comissoes', visitas: 'Relatorio de Visitas', clientes: 'Carteira de Clientes' };
-    var h = '<html><head><title>' + titulos[tipo] + '</title><style>body{font-family:sans-serif;padding:20px;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{color:#059669;border-bottom:2px solid #10b981;padding-bottom:6px;font-size:20px}h2{background:#0f172a;color:#fff;padding:8px 12px;border-radius:6px;font-size:14px;margin-top:18px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#f1f5f9}.res{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.box{flex:1;min-width:120px;border:1px solid #10b981;border-radius:8px;padding:10px;background:#ecfdf5}</style></head><body>';
-    h += '<h1>' + titulos[tipo] + ' - CRM PlenaSul</h1>';
+    var sub = tipo === 'clientes' ? 'Carteira completa' : labelPer;
+    var h = '<html><head><title>' + titulos[tipo] + '</title><style>body{font-family:sans-serif;padding:20px;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{color:#059669;border-bottom:2px solid #10b981;padding-bottom:6px;font-size:20px;margin-bottom:4px}.sub{font-size:13px;color:#475569;font-weight:700;margin-bottom:12px}h2{background:#0f172a;color:#fff;padding:8px 12px;border-radius:6px;font-size:14px;margin-top:18px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#f1f5f9}.res{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.box{flex:1;min-width:120px;border:1px solid #10b981;border-radius:8px;padding:10px;background:#ecfdf5}</style></head><body>';
+    h += '<h1>' + titulos[tipo] + ' - CRM PlenaSul</h1><div class="sub">' + sub + '</div>';
 
     if (tipo === 'geral') {
       h += '<div class="res"><div class="box"><b>Vendas:</b> ' + moedaRel(totV) + '</div><div class="box"><b>Comissoes:</b> ' + moedaRel(totC) + '</div><div class="box"><b>Gastos:</b> ' + moedaRel(totD) + '</div><div class="box"><b>Liquido:</b> ' + moedaRel(totC - totD) + '</div></div>';
@@ -3463,6 +3523,8 @@
   };
 })();
 </script>
-<!-- FIM MODULO RELATORIOS ESPECIFICOS -->
+<!-- FIM MODULO RELATORIOS ESPECIFICOS COM PERIODO -->
 </body>
 </html>
+
+  
