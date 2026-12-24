@@ -3090,7 +3090,7 @@
 })();
 </script>
 <!-- FIM FIXAR GPS CLIENTE NOVO -->
-<!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO + LIMPEZA VISITAS AO EXCLUIR CLIENTE -->
+<!-- VINCULAR FANTASIA + COMPROVANTE DEFINITIVO + LIMPEZA VISITAS -->
 <script>
 (function() {
   var modal = document.getElementById('modalEdicao');
@@ -3099,16 +3099,29 @@
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   };
 
-  // 1. Limpa palavras iniciais como "cliente" ou "agora" antes de abrir o modal
+  function limparPrefixo(nome) {
+    return String(nome || '').replace(/^(agora|hoje|cliente|na loja|no cliente)\s+/i, '').trim() || nome;
+  }
+
   var origPerg = window.perguntarClienteVisita;
   if (typeof origPerg === 'function') {
     window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
-      var limpo = String(nomeDigitado || '').replace(/^(agora|hoje|cliente|na loja|no cliente)\s+/i, '').trim() || nomeDigitado;
-      return origPerg(limpo, data, status, obs);
+      return origPerg(limparPrefixo(nomeDigitado), data, status, obs);
     };
   }
 
-  // 2. Ao excluir um cliente, apaga tambem todas as visitas dele automaticamente
+  var origConfVis = window.confirmarVisitaFinal;
+  if (typeof origConfVis === 'function') {
+    window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
+      var limpo = limparPrefixo(nomeEscolhido);
+      origConfVis(limpo, criarNovo);
+      setTimeout(function() {
+        var v = (typeof db !== 'undefined' && db.visitas && db.visitas.length) ? db.visitas.slice(0, 1).shift() : null;
+        if (v) mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
+      }, 150);
+    };
+  }
+
   var origExcluirCli = window.excluirCliente;
   if (typeof origExcluirCli === 'function') {
     window.excluirCliente = function(id) {
@@ -3125,8 +3138,6 @@
       }
     };
   }
-
-  // 3. Vinculo de Nome Fantasia na janela de confirmacao
   if (modal && corpo) {
     var injetarBuscadorFantasia = function() {
       if (!modal.classList.contains('open')) return;
@@ -3155,7 +3166,8 @@
       inp.oninput = function() {
         var q = norm(inp.value);
         if (q.length < 2 || typeof db === 'undefined') { resBox.innerHTML = ''; return; }
-        var achados = (db.clientes || []).filter(function(c) {
+        var listaCli = Array.isArray(db.clientes) ? db.clientes : new Array();
+        var achados = listaCli.filter(function(c) {
           return norm(c.nome).indexOf(q) !== -1 || norm(c.cidade).indexOf(q) !== -1 || norm(c.fantasia).indexOf(q) !== -1;
         }).slice(0, 12);
 
@@ -3172,7 +3184,8 @@
 
   window.confirmarVinculoFantasiaModal = function(idCliente, nomeFantasia) {
     if (typeof db === 'undefined') return;
-    var cli = (db.clientes || []).find(function(c) { return c.id === idCliente; });
+    var listaCli = Array.isArray(db.clientes) ? db.clientes : new Array();
+    var cli = listaCli.find(function(c) { return c.id === idCliente; });
     if (!cli) return;
 
     if (nomeFantasia && norm(cli.nome) !== norm(nomeFantasia)) {
@@ -3194,10 +3207,10 @@
   var origAchar = window.acharSemelhantes;
   if (typeof origAchar === 'function') {
     window.acharSemelhantes = function(termo) {
-      var res = origAchar(termo) || [];
+      var res = origAchar(termo) || new Array();
       var t = norm(termo);
-      if (!t || typeof db === 'undefined') return res;
-      (db.clientes || []).forEach(function(c) {
+      if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return res;
+      db.clientes.forEach(function(c) {
         if (c.fantasia && (norm(c.fantasia).indexOf(t) !== -1 || t.indexOf(norm(c.fantasia)) !== -1)) {
           if (!res.some(function(x) { return x.id === c.id; })) res.unshift(c);
         }
@@ -3206,54 +3219,55 @@
     };
   }
 
-  // 4. Comprovante detalhado abaixo do Assistente Rapido (lê diretamente da memoria db)
   window.mostrarComprovanteAssistente = function(titulo, linha1, linha2, obs) {
     var abaRes = document.getElementById('tab-resumo');
     if (!abaRes) return;
     var antigo = document.getElementById('boxComprovanteTemp');
     if (antigo) antigo.remove();
 
-    var cardAssist = abaRes.querySelector('.card');
+    var cards = abaRes.querySelectorAll('.card');
+    var cardAssist = cards.length ? cards.item(0) : null;
+
     var box = document.createElement('div');
     box.id = 'boxComprovanteTemp';
-    box.style.cssText = 'background:#064e3b;border:1px solid #10b981;border-radius:12px;padding:12px;margin:10px 0;color:#ecfdf5;font-size:13px;';
+    box.style.cssText = 'background:#064e3b;border:2px solid #10b981;border-radius:14px;padding:12px 14px;margin:10px 0;color:#ecfdf5;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,0.4);';
     box.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
-      '<strong style="color:#34d399;">' + titulo + '</strong>' +
-      '<button onclick="this.parentElement.parentElement.remove()" style="background:none;border:none;color:#a7f3d0;font-weight:800;cursor:pointer;">✕</button></div>' +
-      '<div><b>' + linha1 + '</b></div>' +
-      (linha2 ? '<div style="font-size:12px;color:#a7f3d0;">' + linha2 + '</div>' : '') +
-      (obs ? '<div style="font-size:11px;color:#6ee7b7;margin-top:3px;">Obs: ' + obs + '</div>' : '');
+      '<strong style="color:#34d399;font-size:14px;">' + titulo + '</strong>' +
+      '<button onclick="this.parentElement.parentElement.remove()" style="background:none;border:none;color:#a7f3d0;font-weight:800;font-size:15px;cursor:pointer;">✕</button></div>' +
+      '<div style="font-size:15px;"><b>' + linha1 + '</b></div>' +
+      (linha2 ? '<div style="font-size:12px;color:#a7f3d0;margin-top:2px;">' + linha2 + '</div>' : '') +
+      (obs ? '<div style="font-size:12px;color:#6ee7b7;margin-top:4px;background:rgba(0,0,0,0.25);padding:5px 8px;border-radius:6px;">📝 ' + obs + '</div>' : '');
 
-    if (cardAssist && cardAssist.nextSibling) abaRes.insertBefore(box, cardAssist.nextSibling);
-    else abaRes.prepend(box);
+    if (cardAssist && cardAssist.parentNode) {
+      cardAssist.parentNode.insertBefore(box, cardAssist.nextSibling);
+    }
   };
 
-  var ultimoFeedbackTxt = '';
-  setInterval(function() {
-    var abaRes = document.getElementById('tab-resumo');
-    if (!abaRes || abaRes.style.display === 'none') return;
-    var cardAssist = abaRes.querySelector('.card');
-    if (!cardAssist) return;
-
-    var txtAtual = (cardAssist.innerText || '');
-    if (txtAtual.indexOf('✅') !== -1 && txtAtual !== ultimoFeedbackTxt) {
-      ultimoFeedbackTxt = txtAtual;
+  var abaResInit = document.getElementById('tab-resumo');
+  var cardAssistInit = abaResInit ? abaResInit.querySelector('.card') : null;
+  var ultimoTxt = '';
+  if (cardAssistInit) {
+    new MutationObserver(function() {
+      var t = (cardAssistInit.innerText || '').trim();
+      if (t.indexOf('✅') === -1 || t === ultimoTxt) return;
+      ultimoTxt = t;
       setTimeout(function() {
-        var dados = (typeof db !== 'undefined' && db) ? db : JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
-        if (txtAtual.toLowerCase().indexOf('visita') !== -1 && dados.visitas && dados.visitas.length) {
-          var v = dados.visitas.slice(0, 1).shift();
+        if (typeof db === 'undefined') return;
+        var low = t.toLowerCase();
+        if (low.indexOf('visita') !== -1 && Array.isArray(db.visitas) && db.visitas.length) {
+          var v = db.visitas.slice(0, 1).shift();
           mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
-        } else if (txtAtual.toLowerCase().indexOf('pedido') !== -1 && dados.pedidos && dados.pedidos.length) {
-          var p = dados.pedidos.slice(0, 1).shift();
+        } else if (low.indexOf('pedido') !== -1 && Array.isArray(db.pedidos) && db.pedidos.length) {
+          var p = db.pedidos.slice(0, 1).shift();
           mostrarComprovanteAssistente('📦 Resumo do Pedido Registrado', p.cliente, (p.empresa || '') + ' • R$ ' + Number(p.valor || 0).toFixed(2), p.obs || '');
-        } else if (txtAtual.toLowerCase().indexOf('despesa') !== -1 && dados.despesas && dados.despesas.length) {
-          var d = dados.despesas.slice(0, 1).shift();
+        } else if (low.indexOf('despesa') !== -1 && Array.isArray(db.despesas) && db.despesas.length) {
+          var d = db.despesas.slice(0, 1).shift();
           mostrarComprovanteAssistente('💰 Resumo da Despesa Registrada', d.desc || d.categoria || 'Despesa', 'R$ ' + Number(d.valor || 0).toFixed(2), d.data || '');
         }
-      }, 150);
-    }
-  }, 500);
+      }, 120);
+    }).observe(cardAssistInit, { childList: true, subtree: true, characterData: true });
+  }
 
   document.addEventListener('click', function(ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
@@ -3262,19 +3276,27 @@
     if (/pedidos|clientes|despesas|visitas|carteira/.test(txt) && btn.offsetWidth < 160) {
       var tmp = document.getElementById('boxComprovanteTemp');
       if (tmp) tmp.remove();
-      var abaRes = document.getElementById('tab-resumo');
-      if (abaRes) {
-        var fb = abaRes.querySelector('.card [id*="fb"]');
-        if (fb) fb.innerText = '';
+      if (cardAssistInit) {
+        var divs = cardAssistInit.querySelectorAll('div, p, span');
+        for (var i = 0; i < divs.length; i++) {
+          if (divs.item(i).children.length === 0 && (divs.item(i).innerText || '').indexOf('✅') !== -1) {
+            divs.item(i).innerText = '';
+          }
+        }
       }
-      ultimoFeedbackTxt = '';
+      ultimoTxt = '';
     }
   }, true);
 })();
 </script>
-<!-- FIM VINCULAR FANTASIA + COMPROVANTE TEMPORARIO + LIMPEZA -->
+<!-- FIM VINCULAR FANTASIA + COMPROVANTE DEFINITIVO -->
 </body>
 </html>
+
+
+
+
+ 
 
     
       
