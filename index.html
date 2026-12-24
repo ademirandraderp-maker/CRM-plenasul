@@ -3187,11 +3187,10 @@
       return res;
     };
   }
-
-  // 2. Comprovante temporario logo abaixo do Assistente Rapido (monitora qualquer novo item salvo)
+  // 2. Comprovante detalhado abaixo do Assistente Rapido (lê o feedback e limpa ao mudar de aba)
   window.mostrarComprovanteAssistente = function(titulo, linha1, linha2, obs) {
     var abaRes = document.getElementById('tab-resumo');
-    if (!abaRes || abaRes.style.display === 'none') return;
+    if (!abaRes) return;
     var antigo = document.getElementById('boxComprovanteTemp');
     if (antigo) antigo.remove();
 
@@ -3211,37 +3210,30 @@
     else abaRes.prepend(box);
   };
 
-  var ultVisId = 0, ultPedId = 0, ultDespId = 0, iniciouMonitor = false;
+  var ultimoFeedbackTxt = '';
   setInterval(function() {
-    if (typeof db === 'undefined') return;
-    var vTop = db.visitas && db.visitas.length ? db.visitas.slice(0, 1).shift() : null;
-    var pTop = db.pedidos && db.pedidos.length ? db.pedidos.slice(0, 1).shift() : null;
-    var dTop = db.despesas && db.despesas.length ? db.despesas.slice(0, 1).shift() : null;
-
-    if (!iniciouMonitor) {
-      ultVisId = vTop ? vTop.id : 0;
-      ultPedId = pTop ? pTop.id : 0;
-      ultDespId = dTop ? dTop.id : 0;
-      iniciouMonitor = true;
-      return;
-    }
-
     var abaRes = document.getElementById('tab-resumo');
-    var naResumo = abaRes && abaRes.style.display !== 'none';
+    if (!abaRes || abaRes.style.display === 'none') return;
+    var cardAssist = abaRes.querySelector('.card');
+    if (!cardAssist) return;
 
-    if (vTop && vTop.id !== ultVisId) {
-      ultVisId = vTop.id;
-      if (naResumo) mostrarComprovanteAssistente('✅ Visita Entendida e Salva', vTop.cliente, (vTop.data || '') + ' • ' + (vTop.status || ''), vTop.obs || '');
+    var fbEl = cardAssist.querySelector('div[id*="fb"], p, span');
+    var txtAtual = (cardAssist.innerText || '');
+    if (txtAtual.indexOf('✅') !== -1 && txtAtual !== ultimoFeedbackTxt) {
+      ultimoFeedbackTxt = txtAtual;
+      var dados = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
+      if (txtAtual.toLowerCase().indexOf('visita') !== -1 && dados.visitas && dados.visitas.length) {
+        var v = dados.visitas.slice(0, 1).shift();
+        mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
+      } else if (txtAtual.toLowerCase().indexOf('pedido') !== -1 && dados.pedidos && dados.pedidos.length) {
+        var p = dados.pedidos.slice(0, 1).shift();
+        mostrarComprovanteAssistente('📦 Resumo do Pedido Registrado', p.cliente, (p.empresa || '') + ' • R$ ' + Number(p.valor || 0).toFixed(2), p.obs || '');
+      } else if (txtAtual.toLowerCase().indexOf('despesa') !== -1 && dados.despesas && dados.despesas.length) {
+        var d = dados.despesas.slice(0, 1).shift();
+        mostrarComprovanteAssistente('💰 Resumo da Despesa Registrada', d.desc || d.categoria || 'Despesa', 'R$ ' + Number(d.valor || 0).toFixed(2), d.data || '');
+      }
     }
-    if (pTop && pTop.id !== ultPedId) {
-      ultPedId = pTop.id;
-      if (naResumo) mostrarComprovanteAssistente('✅ Pedido Entendido e Salvo', pTop.cliente, (pTop.empresa || '') + ' • R$ ' + Number(pTop.valor || 0).toFixed(2), pTop.obs || '');
-    }
-    if (dTop && dTop.id !== ultDespId) {
-      ultDespId = dTop.id;
-      if (naResumo) mostrarComprovanteAssistente('✅ Despesa Entendida e Salva', dTop.desc || dTop.categoria || 'Despesa', 'R$ ' + Number(dTop.valor || 0).toFixed(2), dTop.data || '');
-    }
-  }, 600);
+  }, 500);
 
   document.addEventListener('click', function(ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
@@ -3250,9 +3242,16 @@
     if (/pedidos|clientes|despesas|visitas|carteira/.test(txt) && btn.offsetWidth < 160) {
       var tmp = document.getElementById('boxComprovanteTemp');
       if (tmp) tmp.remove();
+      var abaRes = document.getElementById('tab-resumo');
+      if (abaRes) {
+        var fb = abaRes.querySelector('.card [id*="fb"]');
+        if (fb) fb.innerText = '';
+      }
+      ultimoFeedbackTxt = '';
     }
   }, true);
 })();
+
 </script>
 <!-- FIM VINCULAR FANTASIA + COMPROVANTE TEMPORARIO -->
 </body>
