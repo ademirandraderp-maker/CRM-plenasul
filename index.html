@@ -3090,7 +3090,7 @@
 })();
 </script>
 <!-- FIM FIXAR GPS CLIENTE NOVO -->
-<!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO ASSISTENTE RAPIDO V2 -->
+<!-- VINCULAR FANTASIA + COMPROVANTE TEMPORARIO + LIMPEZA VISITAS AO EXCLUIR CLIENTE -->
 <script>
 (function() {
   var modal = document.getElementById('modalEdicao');
@@ -3099,7 +3099,7 @@
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   };
 
-  // Limpa palavras iniciais como "cliente" ou "agora" antes de abrir o modal
+  // 1. Limpa palavras iniciais como "cliente" ou "agora" antes de abrir o modal
   var origPerg = window.perguntarClienteVisita;
   if (typeof origPerg === 'function') {
     window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
@@ -3108,7 +3108,25 @@
     };
   }
 
-  // 1. Vinculo de Nome Fantasia na janela de confirmacao
+  // 2. Ao excluir um cliente, apaga tambem todas as visitas dele automaticamente
+  var origExcluirCli = window.excluirCliente;
+  if (typeof origExcluirCli === 'function') {
+    window.excluirCliente = function(id) {
+      var cli = (typeof db !== 'undefined' && db.clientes) ? db.clientes.find(function(c) { return c.id === id; }) : null;
+      var nomeAlvo = cli ? norm(cli.nome) : '';
+      origExcluirCli(id);
+      if (nomeAlvo && typeof db !== 'undefined' && Array.isArray(db.visitas)) {
+        var antes = db.visitas.length;
+        db.visitas = db.visitas.filter(function(v) { return norm(v.cliente) !== nomeAlvo; });
+        if (db.visitas.length !== antes) {
+          if (typeof salvarDB === 'function') salvarDB();
+          if (typeof renderizarVisitas === 'function') renderizarVisitas();
+        }
+      }
+    };
+  }
+
+  // 3. Vinculo de Nome Fantasia na janela de confirmacao
   if (modal && corpo) {
     var injetarBuscadorFantasia = function() {
       if (!modal.classList.contains('open')) return;
@@ -3187,7 +3205,8 @@
       return res;
     };
   }
-  // 2. Comprovante detalhado abaixo do Assistente Rapido (lê o feedback e limpa ao mudar de aba)
+
+  // 4. Comprovante detalhado abaixo do Assistente Rapido (lê diretamente da memoria db)
   window.mostrarComprovanteAssistente = function(titulo, linha1, linha2, obs) {
     var abaRes = document.getElementById('tab-resumo');
     if (!abaRes) return;
@@ -3217,21 +3236,22 @@
     var cardAssist = abaRes.querySelector('.card');
     if (!cardAssist) return;
 
-    var fbEl = cardAssist.querySelector('div[id*="fb"], p, span');
     var txtAtual = (cardAssist.innerText || '');
     if (txtAtual.indexOf('✅') !== -1 && txtAtual !== ultimoFeedbackTxt) {
       ultimoFeedbackTxt = txtAtual;
-      var dados = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
-      if (txtAtual.toLowerCase().indexOf('visita') !== -1 && dados.visitas && dados.visitas.length) {
-        var v = dados.visitas.slice(0, 1).shift();
-        mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
-      } else if (txtAtual.toLowerCase().indexOf('pedido') !== -1 && dados.pedidos && dados.pedidos.length) {
-        var p = dados.pedidos.slice(0, 1).shift();
-        mostrarComprovanteAssistente('📦 Resumo do Pedido Registrado', p.cliente, (p.empresa || '') + ' • R$ ' + Number(p.valor || 0).toFixed(2), p.obs || '');
-      } else if (txtAtual.toLowerCase().indexOf('despesa') !== -1 && dados.despesas && dados.despesas.length) {
-        var d = dados.despesas.slice(0, 1).shift();
-        mostrarComprovanteAssistente('💰 Resumo da Despesa Registrada', d.desc || d.categoria || 'Despesa', 'R$ ' + Number(d.valor || 0).toFixed(2), d.data || '');
-      }
+      setTimeout(function() {
+        var dados = (typeof db !== 'undefined' && db) ? db : JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
+        if (txtAtual.toLowerCase().indexOf('visita') !== -1 && dados.visitas && dados.visitas.length) {
+          var v = dados.visitas.slice(0, 1).shift();
+          mostrarComprovanteAssistente('🚗 Resumo da Visita Registrada', v.cliente, (v.data || '') + ' • ' + (v.status || 'Visita'), v.obs || '');
+        } else if (txtAtual.toLowerCase().indexOf('pedido') !== -1 && dados.pedidos && dados.pedidos.length) {
+          var p = dados.pedidos.slice(0, 1).shift();
+          mostrarComprovanteAssistente('📦 Resumo do Pedido Registrado', p.cliente, (p.empresa || '') + ' • R$ ' + Number(p.valor || 0).toFixed(2), p.obs || '');
+        } else if (txtAtual.toLowerCase().indexOf('despesa') !== -1 && dados.despesas && dados.despesas.length) {
+          var d = dados.despesas.slice(0, 1).shift();
+          mostrarComprovanteAssistente('💰 Resumo da Despesa Registrada', d.desc || d.categoria || 'Despesa', 'R$ ' + Number(d.valor || 0).toFixed(2), d.data || '');
+        }
+      }, 150);
     }
   }, 500);
 
@@ -3251,8 +3271,10 @@
     }
   }, true);
 })();
-
 </script>
-<!-- FIM VINCULAR FANTASIA + COMPROVANTE TEMPORARIO -->
+<!-- FIM VINCULAR FANTASIA + COMPROVANTE TEMPORARIO + LIMPEZA -->
 </body>
 </html>
+
+    
+      
