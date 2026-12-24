@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestao-rep-auto-v116';
+const CACHE_NAME = 'gestao-rep-auto-v117';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
