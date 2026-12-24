@@ -3331,5 +3331,138 @@
 })();
 </script>
 <!-- FIM GATILHO COMPROVANTE -->
+<!-- MODULO RELATORIOS ESPECIFICOS (GASTOS, PEDIDOS, VISITAS, CLIENTES) -->
+<script>
+(function() {
+  var cardRel = document.getElementById('cardRelatorioGeral');
+  if (cardRel && !document.getElementById('selTipoRelatorio')) {
+    var pDesc = cardRel.querySelector('p');
+    var sel = document.createElement('select');
+    sel.id = 'selTipoRelatorio';
+    sel.style.cssText = 'margin-bottom:10px;border-color:#10b981;font-weight:800;';
+    sel.innerHTML =
+      '<option value="geral">📊 Relatorio Geral Completo</option>' +
+      '<option value="despesas">⛽ Somente Gastos (Despesas)</option>' +
+      '<option value="pedidos">💰 Somente Pedidos e Comissoes</option>' +
+      '<option value="visitas">🚗 Somente Visitas e Atendimentos</option>' +
+      '<option value="clientes">👥 Carteira de Clientes</option>';
+    if (pDesc && pDesc.nextSibling) cardRel.insertBefore(sel, pDesc.nextSibling);
+    else cardRel.appendChild(sel);
+  }
+
+  function moedaRel(v) {
+    return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+  }
+
+  function baixarCsvSeguro(conteudo, nomeArq) {
+    var b64 = btoa(unescape(encodeURIComponent('\uFEFF' + conteudo)));
+    var a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8;base64,' + b64;
+    a.download = nomeArq;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  window.gerarRelatorioExcel = function() {
+    var tipo = document.getElementById('selTipoRelatorio') ? document.getElementById('selTipoRelatorio').value : 'geral';
+    var peds = (typeof db !== 'undefined' && Array.isArray(db.pedidos)) ? db.pedidos : new Array();
+    var vis = (typeof db !== 'undefined' && Array.isArray(db.visitas)) ? db.visitas : new Array();
+    var desp = (typeof db !== 'undefined' && Array.isArray(db.despesas)) ? db.despesas : new Array();
+    var clis = (typeof db !== 'undefined' && Array.isArray(db.clientes)) ? db.clientes : new Array();
+    var csv = '';
+
+    if (tipo === 'despesas') {
+      csv = 'RELATORIO DE GASTOS (DESPESAS) - CRM PLENASUL\nData;Categoria;Descricao;Valor\n';
+      desp.forEach(function(d) {
+        csv += [d.data || '', d.cat || d.categoria || '', (d.desc || '').replace(/;/g, ','), String(d.valor || 0).replace('.', ',')].join(';') + '\n';
+      });
+      baixarCsvSeguro(csv, 'relatorio-gastos-plenasul.csv');
+      return;
+    }
+    if (tipo === 'pedidos') {
+      csv = 'RELATORIO DE PEDIDOS E COMISSOES - CRM PLENASUL\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
+      peds.forEach(function(p) {
+        csv += [p.data || '', p.cliente || '', p.empresa || '', String(p.valor || 0).replace('.', ','), String(p.comissao || 0).replace('.', ','), p.status || ''].join(';') + '\n';
+      });
+      baixarCsvSeguro(csv, 'relatorio-pedidos-plenasul.csv');
+      return;
+    }
+    if (tipo === 'visitas') {
+      csv = 'RELATORIO DE VISITAS - CRM PLENASUL\nData;Cliente;Status;Observacoes\n';
+      vis.forEach(function(v) {
+        csv += [v.data || '', v.cliente || '', v.status || '', (v.obs || '').replace(/;/g, ',')].join(';') + '\n';
+      });
+      baixarCsvSeguro(csv, 'relatorio-visitas-plenasul.csv');
+      return;
+    }
+    if (tipo === 'clientes') {
+      csv = 'CARTEIRA DE CLIENTES - CRM PLENASUL\nRazao Social;Nome Fantasia;Cidade;Telefone;Endereco;No Mapa\n';
+      clis.forEach(function(c) {
+        csv += [c.nome || '', c.fantasia || '', c.cidade || '', c.fone || '', (c.endereco || '').replace(/;/g, ','), (c.lat && c.lng ? 'Sim' : 'Nao')].join(';') + '\n';
+      });
+      baixarCsvSeguro(csv, 'carteira-clientes-plenasul.csv');
+      return;
+    }
+
+    csv = 'RELATORIO GERAL - CRM PLENASUL\n\n=== PEDIDOS E COMISSOES ===\nData;Cliente;Representada;Valor Pedido;Comissao;Status\n';
+    peds.forEach(function(p) {
+      csv += [p.data || '', p.cliente || '', p.empresa || '', String(p.valor || 0).replace('.', ','), String(p.comissao || 0).replace('.', ','), p.status || ''].join(';') + '\n';
+    });
+    csv += '\n=== VISITAS E ATENDIMENTOS ===\nData;Cliente;Status;Observacoes\n';
+    vis.forEach(function(v) {
+      csv += [v.data || '', v.cliente || '', v.status || '', (v.obs || '').replace(/;/g, ',')].join(';') + '\n';
+    });
+    csv += '\n=== DESPESAS ===\nData;Categoria;Descricao;Valor\n';
+    desp.forEach(function(d) {
+      csv += [d.data || '', d.cat || d.categoria || '', (d.desc || '').replace(/;/g, ','), String(d.valor || 0).replace('.', ',')].join(';') + '\n';
+    });
+    baixarCsvSeguro(csv, 'relatorio-geral-plenasul.csv');
+  };
+
+  window.gerarRelatorioPDF = function() {
+    var tipo = document.getElementById('selTipoRelatorio') ? document.getElementById('selTipoRelatorio').value : 'geral';
+    var peds = (typeof db !== 'undefined' && Array.isArray(db.pedidos)) ? db.pedidos : new Array();
+    var vis = (typeof db !== 'undefined' && Array.isArray(db.visitas)) ? db.visitas : new Array();
+    var desp = (typeof db !== 'undefined' && Array.isArray(db.despesas)) ? db.despesas : new Array();
+    var clis = (typeof db !== 'undefined' && Array.isArray(db.clientes)) ? db.clientes : new Array();
+
+    var totV = peds.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
+    var totC = peds.reduce(function(s, x) { return s + Number(x.comissao || 0); }, 0);
+    var totD = desp.reduce(function(s, x) { return s + Number(x.valor || 0); }, 0);
+
+    var titulos = { geral: 'Relatorio Geral', despesas: 'Relatorio de Gastos (Despesas)', pedidos: 'Relatorio de Pedidos e Comissoes', visitas: 'Relatorio de Visitas', clientes: 'Carteira de Clientes' };
+    var h = '<html><head><title>' + titulos[tipo] + '</title><style>body{font-family:sans-serif;padding:20px;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{color:#059669;border-bottom:2px solid #10b981;padding-bottom:6px;font-size:20px}h2{background:#0f172a;color:#fff;padding:8px 12px;border-radius:6px;font-size:14px;margin-top:18px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#f1f5f9}.res{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.box{flex:1;min-width:120px;border:1px solid #10b981;border-radius:8px;padding:10px;background:#ecfdf5}</style></head><body>';
+    h += '<h1>' + titulos[tipo] + ' - CRM PlenaSul</h1>';
+
+    if (tipo === 'geral') {
+      h += '<div class="res"><div class="box"><b>Vendas:</b> ' + moedaRel(totV) + '</div><div class="box"><b>Comissoes:</b> ' + moedaRel(totC) + '</div><div class="box"><b>Gastos:</b> ' + moedaRel(totD) + '</div><div class="box"><b>Liquido:</b> ' + moedaRel(totC - totD) + '</div></div>';
+    } else if (tipo === 'despesas') {
+      h += '<div class="res"><div class="box" style="border-color:#ef4444;background:#fef2f2;"><b>Total de Gastos (' + desp.length + ' lancamentos):</b> ' + moedaRel(totD) + '</div></div>';
+    } else if (tipo === 'pedidos') {
+      h += '<div class="res"><div class="box"><b>Total Vendido (' + peds.length + '):</b> ' + moedaRel(totV) + '</div><div class="box"><b>Total Comissoes:</b> ' + moedaRel(totC) + '</div></div>';
+    }
+
+    if (tipo === 'geral' || tipo === 'pedidos') {
+      h += '<h2>Pedidos e Comissoes (' + peds.length + ')</h2><table><tr><th>Data</th><th>Cliente</th><th>Representada</th><th>Valor</th><th>Comissao</th><th>Status</th></tr>' + peds.map(function(p) { return '<tr><td>' + (p.data || '') + '</td><td>' + (p.cliente || '') + '</td><td>' + (p.empresa || '') + '</td><td>' + moedaRel(p.valor) + '</td><td>' + moedaRel(p.comissao) + '</td><td>' + (p.status || '') + '</td></tr>'; }).join('') + '</table>';
+    }
+    if (tipo === 'geral' || tipo === 'visitas') {
+      h += '<h2>Visitas e Atendimentos (' + vis.length + ')</h2><table><tr><th>Data</th><th>Cliente</th><th>Status</th><th>Observacoes</th></tr>' + vis.map(function(v) { return '<tr><td>' + (v.data || '') + '</td><td>' + (v.cliente || '') + '</td><td>' + (v.status || '') + '</td><td>' + (v.obs || '') + '</td></tr>'; }).join('') + '</table>';
+    }
+    if (tipo === 'geral' || tipo === 'despesas') {
+      h += '<h2>Gastos / Despesas (' + desp.length + ')</h2><table><tr><th>Data</th><th>Categoria</th><th>Descricao</th><th>Valor</th></tr>' + desp.map(function(d) { return '<tr><td>' + (d.data || '') + '</td><td>' + (d.cat || d.categoria || '') + '</td><td>' + (d.desc || '') + '</td><td>' + moedaRel(d.valor) + '</td></tr>'; }).join('') + '</table>';
+    }
+    if (tipo === 'clientes') {
+      h += '<h2>Carteira de Clientes (' + clis.length + ')</h2><table><tr><th>Razao Social</th><th>Fantasia</th><th>Cidade</th><th>Telefone</th><th>Endereco</th></tr>' + clis.map(function(c) { return '<tr><td>' + (c.nome || '') + '</td><td>' + (c.fantasia || '') + '</td><td>' + (c.cidade || '') + '</td><td>' + (c.fone || '') + '</td><td>' + (c.endereco || '') + '</td></tr>'; }).join('') + '</table>';
+    }
+
+    h += '</body></html>';
+    var w = window.open('', '_blank');
+    if (w) { w.document.write(h); w.document.close(); setTimeout(function() { w.print(); }, 400); }
+    else alert('Permita pop-ups para gerar o PDF.');
+  };
+})();
+</script>
+<!-- FIM MODULO RELATORIOS ESPECIFICOS -->
 </body>
 </html>
