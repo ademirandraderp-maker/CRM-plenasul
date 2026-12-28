@@ -3524,32 +3524,41 @@
 })();
 </script>
 <!-- FIM MODULO RELATORIOS ESPECIFICOS COM PERIODO -->
-<!-- CRM PLENASUL: SYNC SILENCIOSO + REPRESENTADAS + VOZ -->
+<!-- CRM PLENASUL: CORRECAO DEFINITIVA TOPO + TEMAS + VOZ + COMISSAO VARIAVEL + SYNC SILENCIOSO -->
 <style>
   html, body { max-width: 100vw !important; overflow-x: hidden !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box !important; }
   *, *::before, *::after { box-sizing: border-box !important; }
-  #btnFabRepPlena { position: fixed; bottom: 76px; left: 14px; z-index: 9990; background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8; border-radius: 20px; padding: 8px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
-  #modalRepPlena { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 99999; padding: 16px; overflow-y: auto; }
-  .rep-card-box { background: #0f172a; border: 1px solid #334155; border-radius: 14px; padding: 16px; max-width: 480px; margin: 20px auto; color: #f8fafc; font-family: sans-serif; }
-  .rep-item-row { background: #1e293b; border-radius: 10px; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  header {
+    display: flex !important; flex-wrap: wrap !important; align-items: center !important;
+    justify-content: space-between !important; gap: 6px !important; padding: 10px 12px !important; width: 100% !important;
+  }
+  header h1 { font-size: 16px !important; margin: 0 !important; white-space: nowrap !important; }
+  header .badge { font-size: 10px !important; padding: 3px 7px !important; }
+  #selTemaApp { max-width: 145px !important; padding: 5px 6px !important; font-size: 11px !important; margin: 0 !important; }
+  #btnLockApp {
+    display: inline-flex !important; visibility: visible !important; opacity: 1 !important;
+    background: #ef4444 !important; color: #fff !important; border: none !important;
+    padding: 5px 10px !important; border-radius: 8px !important; font-size: 11px !important; font-weight: 800 !important;
+  }
+  #modalRepPlena { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 99999; padding: 14px; overflow-y: auto; }
+  .rep-card-box { background: #121216; border: 1px solid #3f3f46; border-radius: 16px; padding: 16px; max-width: 500px; margin: 16px auto; color: #f8fafc; }
+  .rep-item-row { background: #1c1c22; border: 1px solid #27272a; border-radius: 10px; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 </style>
-
-<button type="button" id="btnFabRepPlena" onclick="abrirGestaoRepresentadas()">🏭 Representadas</button>
 
 <div id="modalRepPlena">
   <div class="rep-card-box">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <strong style="font-size:16px;color:#38bdf8;">🏭 Minhas Representadas</strong>
-      <button type="button" onclick="document.getElementById('modalRepPlena').style.display='none'" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;">✕ Fechar</button>
+      <strong style="font-size:16px;color:#10b981;">🏭 Minhas Representadas</strong>
+      <button type="button" onclick="document.getElementById('modalRepPlena').style.display='none'" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:800;">✕ Fechar</button>
     </div>
     <div id="listaRepPlena"></div>
-    <div style="background:#1e293b;padding:12px;border-radius:10px;margin-top:12px;">
+    <div style="background:#1c1c22;padding:12px;border-radius:12px;margin-top:12px;border:1px solid #27272a;">
       <strong id="tituloFormRep" style="font-size:13px;color:#34d399;display:block;margin-bottom:8px;">+ Adicionar / Editar Representada</strong>
       <input type="hidden" id="repEditIdx" value="-1">
-      <input type="text" id="repNomeInput" placeholder="Nome (ex: Metalúrgica Loth)" style="width:100%;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;margin-bottom:8px;">
-      <input type="text" id="repComissaoInput" placeholder="Comissão % (ex: 5 ou 4 a 9)" style="width:100%;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;margin-bottom:8px;">
-      <input type="text" id="repApelidosInput" placeholder="Apelidos na voz (ex: loth, lote, lot)" style="width:100%;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;margin-bottom:10px;">
-      <button type="button" onclick="salvarRepresentadaPlena()" style="width:100%;padding:10px;border-radius:8px;border:none;background:#10b981;color:#050505;font-weight:800;">💾 Salvar Representada</button>
+      <input type="text" id="repNomeInput" placeholder="Nome (ex: Metalúrgica Loth)" style="margin-bottom:8px;">
+      <input type="text" id="repComissaoInput" placeholder="Comissão % (ex: 5 ou 4 a 9)" style="margin-bottom:8px;">
+      <input type="text" id="repApelidosInput" placeholder="Apelidos na voz (ex: loth, lote, lot)" style="margin-bottom:10px;">
+      <button type="button" class="btn btn-primary" style="margin-top:0;" onclick="salvarRepresentadaPlena()">💾 Salvar Representada</button>
     </div>
   </div>
 </div>
@@ -3560,63 +3569,47 @@
     setTimeout(function() { window.scrollTo(0, window.scrollY); }, 60);
   }, { passive: true });
 
+  var aplicarTemaOrig = window.aplicarTemaPro;
+  window.aplicarTemaPro = function(id) {
+    if (typeof aplicarTemaOrig === 'function') aplicarTemaOrig(id);
+    var h = document.querySelector('header');
+    if (!h) return;
+    var bgTopo = id === 't2' ? '#1e3a8a' : (id === 't3' ? '#9a3412' : '#064e3b');
+    h.style.setProperty('background', bgTopo, 'important');
+    h.style.setProperty('color', '#ffffff', 'important');
+  };
+  aplicarTemaPro(localStorage.getItem('crm_tema_ativo') || 't1');
+
   var silenciarAlert = false;
   var origAlert = window.alert;
   window.alert = function(msg) {
-    if (silenciarAlert) return;
+    if (silenciarAlert && /nuvem|backup|servidor|sincroniz|salvo na nuvem|importados/i.test(String(msg || ''))) return;
     return origAlert.apply(this, arguments);
   };
 
-  function dispararEnvioSilencioso() {
+  function enviarNuvemSilencioso() {
     if (!navigator.onLine) {
       localStorage.setItem('crm_sync_pendente', '1');
       return;
     }
     localStorage.removeItem('crm_sync_pendente');
     silenciarAlert = true;
-    setTimeout(function() { silenciarAlert = false; }, 6000);
-    if (typeof window.enviarParaNuvem === 'function') {
-      window.enviarParaNuvem(true);
-    } else if (typeof window.syncEnviar === 'function') {
-      window.syncEnviar(true);
-    } else {
-      var btnEnviar = Array.from(document.querySelectorAll('button')).find(function(b) {
-        return /enviar.*nuvem|subir.*nuvem|salvar.*nuvem/i.test(b.textContent || '');
-      });
-      if (btnEnviar) btnEnviar.click();
-    }
+    setTimeout(function() { silenciarAlert = false; }, 5000);
+    var btnSaveNuvem = document.getElementById('bCrmSave');
+    if (btnSaveNuvem) btnSaveNuvem.click();
   }
 
-  var timerSyncAuto = null;
-  var origSetItem = localStorage.setItem;
-  localStorage.setItem = function(chave, valor) {
-    origSetItem.apply(this, arguments);
-    if (!chave || chave === 'crm_sync_pendente' || chave.indexOf('sync_') === 0 || chave.indexOf('firebase') === 0) return;
-    localStorage.setItem('crm_sync_pendente', '1');
-    clearTimeout(timerSyncAuto);
-    timerSyncAuto = setTimeout(dispararEnvioSilencioso, 1500);
-  };
-
+  var salvarDBOrig = window.salvarDB;
+  if (typeof salvarDBOrig === 'function') {
+    window.salvarDB = function() {
+      salvarDBOrig();
+      localStorage.setItem('crm_sync_pendente', '1');
+      clearTimeout(window._timerSyncSilencioso);
+      window._timerSyncSilencioso = setTimeout(enviarNuvemSilencioso, 1200);
+    };
+  }
   window.addEventListener('online', function() {
-    if (localStorage.getItem('crm_sync_pendente') === '1') {
-      setTimeout(dispararEnvioSilencioso, 1500);
-    }
-  });
-
-  window.addEventListener('load', function() {
-    setTimeout(function() {
-      if (localStorage.getItem('crm_sync_pendente') === '1' && navigator.onLine) {
-        dispararEnvioSilencioso();
-      } else if (navigator.onLine) {
-        silenciarAlert = true;
-        setTimeout(function() { silenciarAlert = false; }, 6000);
-        if (typeof window.puxarDaNuvem === 'function') {
-          window.puxarDaNuvem(true);
-        } else if (typeof window.syncPuxar === 'function') {
-          window.syncPuxar(true);
-        }
-      }
-    }, 2000);
+    if (localStorage.getItem('crm_sync_pendente') === '1') setTimeout(enviarNuvemSilencioso, 1200);
   });
   var REP_PADRAO = new Array(
     { nome: "Metais Perola", comissao: "10", apelidos: "perola, pérola, metais" },
@@ -3634,41 +3627,57 @@
     return REP_PADRAO;
   };
 
-  function sincronizarSelectsRepresentadas() {
+  function ehVariavel(comStr) {
+    var c = String(comStr || '').toLowerCase();
+    return c.indexOf('a') !== -1 || c.indexOf('-') !== -1 || c.indexOf('var') !== -1;
+  }
+
+  function atualizarListasRepresentadas() {
     var lista = window.getRepresentadasPlena();
-    document.querySelectorAll('select').forEach(function(sel) {
-      var txt = Array.from(sel.options).map(function(o) { return o.text.toLowerCase(); }).join('|');
-      if (txt.indexOf('perola') !== -1 || txt.indexOf('pérola') !== -1 || txt.indexOf('loth') !== -1 || txt.indexOf('3f') !== -1) {
-        var valAtual = sel.value;
-        var temTodas = sel.querySelector('option[value="TODAS"], option[value=""]');
-        var primeiroOpt = temTodas ? temTodas.outerHTML : '';
-        sel.innerHTML = primeiroOpt + lista.map(function(r) {
-          return '<option value="' + r.nome + '">' + r.nome + ' (' + r.comissao + '%)</option>';
-        }).join('');
-        if (valAtual) sel.value = valAtual;
-      }
-    });
+    var selPed = document.getElementById('pedEmpresa');
+    if (selPed) {
+      var atual = selPed.value;
+      selPed.innerHTML = lista.map(function(r) {
+        var rate = ehVariavel(r.comissao) ? 'variable' : parseFloat(String(r.comissao).replace(',', '.'));
+        return '<option value="' + r.nome + '" data-rate="' + rate + '">' + r.nome + ' (' + r.comissao + '%)</option>';
+      }).join('');
+      if (atual && lista.some(function(x) { return x.nome === atual; })) selPed.value = atual;
+    }
+    var selFilt = document.getElementById('filtroEmpresa');
+    if (selFilt) {
+      var fAtual = selFilt.value;
+      selFilt.innerHTML = '<option value="TODAS">Todas</option>' + lista.map(function(r) {
+        return '<option value="' + r.nome + '">' + r.nome + '</option>';
+      }).join('');
+      if (fAtual) selFilt.value = fAtual;
+    }
+  }
+
+  var cardBkHome = document.getElementById('cardBackupHome');
+  if (cardBkHome && !document.getElementById('btnGerenciarRepCard')) {
+    var btnRep = document.createElement('button');
+    btnRep.id = 'btnGerenciarRepCard';
+    btnRep.type = 'button';
+    btnRep.className = 'btn btn-outline';
+    btnRep.style.cssText = 'border-color:#38bdf8;color:#38bdf8;margin-bottom:8px;';
+    btnRep.innerText = '🏭 Cadastrar / Editar Representadas e Comissões';
+    btnRep.onclick = function() { abrirGestaoRepresentadas(); };
+    cardBkHome.insertBefore(btnRep, cardBkHome.children[1]);
   }
 
   window.abrirGestaoRepresentadas = function() {
-    renderizarListaRep();
-    document.getElementById('modalRepPlena').style.display = 'block';
-  };
-
-  function renderizarListaRep() {
     var lista = window.getRepresentadasPlena();
-    var box = document.getElementById('listaRepPlena');
-    box.innerHTML = lista.map(function(r, idx) {
-      return '<div class="rep-item-row">' +
-        '<div><strong style="color:#fff;font-size:14px;">' + r.nome + '</strong><br>' +
+    document.getElementById('listaRepPlena').innerHTML = lista.map(function(r, idx) {
+      return '<div class="rep-item-row"><div><strong style="font-size:15px;">' + r.nome + '</strong><br>' +
         '<span style="font-size:12px;color:#38bdf8;">Comissão: ' + r.comissao + '%</span>' +
         '<span style="font-size:11px;color:#94a3b8;display:block;">Voz: ' + (r.apelidos || '-') + '</span></div>' +
         '<div style="display:flex;gap:6px;">' +
-          '<button type="button" onclick="editarRepPlena(' + idx + ')" style="background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-weight:700;">✏️</button>' +
-          '<button type="button" onclick="excluirRepPlena(' + idx + ')" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-weight:700;">🗑️</button>' +
+        '<button type="button" onclick="editarRepPlena(' + idx + ')" style="background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:7px 10px;font-weight:800;">✏️</button>' +
+        '<button type="button" onclick="excluirRepPlena(' + idx + ')" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:7px 10px;font-weight:800;">🗑️</button>' +
         '</div></div>';
     }).join('');
-  }
+    document.getElementById('modalRepPlena').style.display = 'block';
+  };
 
   window.editarRepPlena = function(idx) {
     var r = window.getRepresentadasPlena()[idx];
@@ -3677,174 +3686,121 @@
     document.getElementById('repNomeInput').value = r.nome;
     document.getElementById('repComissaoInput').value = r.comissao;
     document.getElementById('repApelidosInput').value = r.apelidos || '';
-    document.getElementById('tituloFormRep').textContent = '✏️ Editando: ' + r.nome;
+    document.getElementById('tituloFormRep').innerText = '✏️ Editando: ' + r.nome;
   };
 
   window.excluirRepPlena = function(idx) {
     var lista = window.getRepresentadasPlena();
-    if (lista.length <= 1) return origAlert('Mantenha pelo menos 1 representada cadastrada.');
-    if (!confirm('Deseja excluir ' + lista[idx].nome + '?')) return;
+    if (lista.length <= 1) return origAlert('Mantenha pelo menos 1 representada.');
+    if (!confirm('Excluir ' + lista[idx].nome + '?')) return;
     lista.splice(idx, 1);
     localStorage.setItem('crm_representadas_v1', JSON.stringify(lista));
-    renderizarListaRep();
-    sincronizarSelectsRepresentadas();
+    atualizarListasRepresentadas();
+    abrirGestaoRepresentadas();
   };
 
   window.salvarRepresentadaPlena = function() {
     var nome = (document.getElementById('repNomeInput').value || '').trim();
     var comissao = (document.getElementById('repComissaoInput').value || '').trim() || '5';
-    var apelidos = (document.getElementById('repApelidosInput').value || '').trim().toLowerCase();
+    var apelidos = (document.getElementById('repApelidosInput').value || '').trim().toLowerCase() || nome.toLowerCase();
     if (!nome) return origAlert('Digite o nome da representada.');
-    if (!apelidos) apelidos = nome.toLowerCase();
 
     var lista = window.getRepresentadasPlena();
     var idx = Number(document.getElementById('repEditIdx').value);
-    if (idx >= 0 && lista[idx]) {
-      lista[idx] = { nome: nome, comissao: comissao, apelidos: apelidos };
-    } else {
-      lista.push({ nome: nome, comissao: comissao, apelidos: apelidos });
-    }
+    if (idx >= 0 && lista[idx]) lista[idx] = { nome: nome, comissao: comissao, apelidos: apelidos };
+    else lista.push({ nome: nome, comissao: comissao, apelidos: apelidos });
     localStorage.setItem('crm_representadas_v1', JSON.stringify(lista));
     document.getElementById('repEditIdx').value = '-1';
     document.getElementById('repNomeInput').value = '';
     document.getElementById('repComissaoInput').value = '';
     document.getElementById('repApelidosInput').value = '';
-    document.getElementById('tituloFormRep').textContent = '+ Adicionar / Editar Representada';
-    renderizarListaRep();
-    sincronizarSelectsRepresentadas();
-    origAlert('✅ Representada salva com sucesso!');
+    document.getElementById('tituloFormRep').innerText = '+ Adicionar / Editar Representada';
+    atualizarListasRepresentadas();
+    abrirGestaoRepresentadas();
   };
+  var procPrev = window.processarTexto;
+  window.processarTexto = function(inputId, tipo) {
+    var inp = document.getElementById(inputId);
+    var texto = inp ? inp.value.trim() : '';
+    var fb = document.getElementById('fb-' + tipo);
+    if (!texto) return;
+    var t = texto.toLowerCase();
 
-  window.detectarRepresentadaPorVoz = function(textoFalado) {
-    var t = (textoFalado || '').toLowerCase();
-    var lista = window.getRepresentadasPlena();
-    for (var i = 0; i < lista.length; i++) {
-      var chaves = (lista[i].nome + ',' + (lista[i].apelidos || '')).toLowerCase().split(',');
-      for (var j = 0; j < chaves.length; j++) {
-        var termo = chaves[j].trim();
-        if (termo && t.indexOf(termo) !== -1) {
-          document.querySelectorAll('select').forEach(function(sel) {
-            Array.from(sel.options).forEach(function(opt) {
-              if (opt.value.toLowerCase().indexOf(lista[i].nome.toLowerCase()) !== -1) {
-                sel.value = opt.value;
-                sel.dispatchEvent(new Event('change', { bubbles: true }));
-              }
-            });
-          });
-          return lista[i];
-        }
+    if (tipo === 'cli' || tipo === 'desp' || /^(visitei|visita|fui no|fui na)\b/i.test(t) || t.indexOf('despesa') !== -1 || t.indexOf('gastei') !== -1 || t.indexOf('combustível') !== -1 || t.indexOf('pedágio') !== -1) {
+      return procPrev(inputId, tipo);
+    }
+
+    var listaRep = window.getRepresentadasPlena();
+    var rep = null;
+    for (var i = 0; i < listaRep.length; i++) {
+      var termos = (listaRep[i].nome + ',' + (listaRep[i].apelidos || '')).toLowerCase().split(',');
+      for (var j = 0; j < termos.length; j++) {
+        var tm = termos[j].trim();
+        if (tm && t.indexOf(tm) !== -1) { rep = listaRep[i]; break; }
       }
+      if (rep) break;
     }
-    return null;
-  };
+    if (!rep) rep = listaRep[0];
 
-  document.addEventListener('input', function(e) {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-      window.detectarRepresentadaPorVoz(e.target.value);
-    }
-  });
-
-  sincronizarSelectsRepresentadas();
-  setTimeout(sincronizarSelectsRepresentadas, 1000);
-})();
-</script>
-<script>
-(function() {
-  function ehComissaoVariavel(comissaoStr) {
-    var c = String(comissaoStr || '').toLowerCase().trim();
-    return c.indexOf('a') !== -1 || c.indexOf('-') !== -1 || c.indexOf('var') !== -1;
-  }
-
-  window.corrigirUltimoPedidoVoz = function(fraseFalada) {
-    if (!fraseFalada) return;
-    var t = fraseFalada.toLowerCase();
-    var repEncontrada = window.detectarRepresentadaPorVoz ? window.detectarRepresentadaPorVoz(t) : null;
-
-    var valorCorrigido = null;
-    var mMil = t.match(/(\d+(?:[.,]\d+)?)\s*mil\b/);
-    var mNum = t.match(/(?:r\$\s*|de\s+|valor\s+)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/);
+    var semRep = t.replace(/\b3\s*f\b|\b3f\b/g, ' ').replace(/(\d+(?:[.,]\d+)?)\s*%/g, ' ');
+    var valor = 0;
+    var mMil = semRep.match(/(\d+(?:[.,]\d+)?)\s*mil(?:\s*e\s*(\d+))?/);
     if (mMil) {
-      valorCorrigido = parseFloat(mMil[1].replace(',', '.')) * 1000;
-    } else if (mNum) {
-      var bruto = mNum[1];
-      if (bruto.indexOf('.') !== -1 && bruto.indexOf(',') !== -1) {
-        valorCorrigido = parseFloat(bruto.replace(/\./g, '').replace(',', '.'));
-      } else if (bruto.indexOf('.') !== -1 && /\.\d{3}$/.test(bruto)) {
-        valorCorrigido = parseFloat(bruto.replace(/\./g, ''));
-      } else {
-        valorCorrigido = parseFloat(bruto.replace(',', '.'));
+      valor = parseFloat(mMil[1].replace(',', '.')) * 1000 + (mMil[2] ? parseFloat(mMil[2]) : 0);
+    } else {
+      var nums = semRep.match(/\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);
+      if (nums) {
+        nums.forEach(function(n) {
+          var limpo = (n.indexOf('.') !== -1 && n.indexOf(',') !== -1)
+            ? n.replace(/\./g, '').replace(',', '.')
+            : (/\.\d{3}$/.test(n) ? n.replace(/\./g, '') : n.replace(',', '.'));
+          var v = parseFloat(limpo);
+          if (!isNaN(v) && v > valor) valor = v;
+        });
       }
     }
 
-    var taxaDigitada = null;
-    if (repEncontrada && ehComissaoVariavel(repEncontrada.comissao)) {
-      var respTaxa = window.prompt(
-        '🏭 ' + repEncontrada.nome + ' (Comissão variável: ' + repEncontrada.comissao + '%)\nDigite o % de comissão deste pedido:',
-        '5'
-      );
-      if (respTaxa !== null && String(respTaxa).trim() !== '') {
-        var numTaxa = parseFloat(String(respTaxa).replace(',', '.').replace('%', ''));
-        if (!isNaN(numTaxa) && numTaxa >= 0) taxaDigitada = numTaxa;
-      }
+    if (valor <= 0) {
+      if (fb) fb.innerText = 'Não identifiquei o valor em "' + texto + '"';
+      return;
     }
 
-    Object.keys(localStorage).forEach(function(k) {
-      try {
-        var raw = localStorage.getItem(k);
-        if (!raw || (raw.charAt(0) !== '[' && raw.charAt(0) !== '{')) return;
-        var obj = JSON.parse(raw);
-        var arr = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.pedidos) ? obj.pedidos : null);
-        if (!arr || arr.length === 0) return;
+    var taxaM = t.match(/(\d+(?:[.,]\d+)?)\s*%/);
+    var taxa = 5;
+    if (taxaM) {
+      taxa = parseFloat(taxaM[1].replace(',', '.'));
+    } else if (ehVariavel(rep.comissao)) {
+      var resp = window.prompt('🏭 ' + rep.nome + ' (Comissão variável: ' + rep.comissao + '%)\nDigite o % de comissão deste pedido:', '5');
+      if (resp === null) return;
+      var parsed = parseFloat(String(resp).replace(',', '.').replace('%', ''));
+      taxa = !isNaN(parsed) && parsed >= 0 ? parsed : 5;
+    } else {
+      taxa = parseFloat(String(rep.comissao).replace(',', '.')) || 5;
+    }
 
-        var ult = arr[0] && arr[0].id >= (arr[arr.length - 1].id || 0) ? arr[0] : arr[arr.length - 1];
-        if (!ult || typeof ult !== 'object' || (!('valor' in ult) && !('total' in ult) && !('cliente' in ult))) return;
-
-        var alterou = false;
-        if (repEncontrada) {
-          if ('empresa' in ult) { ult.empresa = repEncontrada.nome; alterou = true; }
-          if ('representada' in ult) { ult.representada = repEncontrada.nome; alterou = true; }
-          if ('fabrica' in ult) { ult.fabrica = repEncontrada.nome; alterou = true; }
-        }
-
-        var valFinal = Number(ult.valor || ult.total || 0);
-        if (valorCorrigido && valorCorrigido > 0 && valFinal < 50 && valorCorrigido >= 100) {
-          valFinal = valorCorrigido;
-          if ('valor' in ult) { ult.valor = valFinal; alterou = true; }
-          if ('total' in ult) { ult.total = valFinal; alterou = true; }
-        }
-
-        var taxaFinal = taxaDigitada !== null ? taxaDigitada : (repEncontrada && !ehComissaoVariavel(repEncontrada.comissao) ? parseFloat(repEncontrada.comissao) : null);
-        if (taxaFinal !== null && !isNaN(taxaFinal)) {
-          if ('taxa' in ult) { ult.taxa = taxaFinal; alterou = true; }
-          if ('percentual' in ult) { ult.percentual = taxaFinal; alterou = true; }
-          if ('comissao' in ult) { ult.comissao = valFinal * (taxaFinal / 100); alterou = true; }
-        }
-
-        if (alterou) {
-          localStorage.setItem(k, JSON.stringify(obj));
-          if (typeof window.renderizarTudo === 'function') window.renderizarTudo();
-          if (typeof window.atualizarTela === 'function') window.atualizarTela();
-        }
-      } catch (e) {}
+    var cliente = t.indexOf('cliente ') !== -1 ? texto.substring(t.indexOf('cliente ') + 8).trim() : 'Cliente Voz';
+    db.pedidos.unshift({
+      id: Date.now(),
+      empresa: rep.nome,
+      cliente: cliente,
+      valor: valor,
+      taxa: taxa,
+      comissao: valor * taxa / 100,
+      data: hojeISO(),
+      dataFollowup: null,
+      obs: 'Voz',
+      status: 'Faturado'
     });
+    if (!db.clientes.some(function(c) { return c.nome.toLowerCase() === cliente.toLowerCase(); })) {
+      db.clientes.push({ id: Date.now() + 1, nome: cliente, cidade: '', fone: '', endereco: '' });
+    }
+    inp.value = '';
+    salvarDB();
+    if (fb) fb.innerText = '✅ Pedido ' + rep.nome + ' (' + moeda(valor) + ' • ' + taxa + '%) salvo!';
   };
 
-  var ultimaFraseCapturada = '';
-  document.addEventListener('input', function(e) {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-      ultimaFraseCapturada = e.target.value || '';
-    }
-  });
-
-  document.addEventListener('click', function(e) {
-    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (btn && /salvar|lançar|registrar|processar|voz|enviar/i.test(btn.textContent || '')) {
-      var frase = ultimaFraseCapturada;
-      setTimeout(function() { window.corrigirUltimoPedidoVoz(frase); }, 300);
-    }
-  }, true);
+  atualizarListasRepresentadas();
 })();
 </script>
 </body>
 </html>
-  
