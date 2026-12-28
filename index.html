@@ -3836,7 +3836,69 @@
   atualizarListasRepresentadas();
 })();
 </script>
+ <script>
+(function() {
+  function limparPalavraCliente(nome) {
+    return String(nome || '')
+      .replace(/^(agora|hoje|acabei de visitar|visitei|visita|fui no|fui na)\s+/i, '')
+      .replace(/^(o\s+|a\s+|os\s+|as\s+)?(cliente|loja|empresa)\s+/i, '')
+      .trim() || nome;
+  }
+
+  // 1. Remove a palavra "cliente" antes de abrir o modal de visita
+  var origPergVis = window.perguntarClienteVisita;
+  if (typeof origPergVis === 'function') {
+    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+      return origPergVis(limparPalavraCliente(nomeDigitado), data, status, obs);
+    };
+  }
+
+  // 2. Ao confirmar a visita, limpa o nome e grava GPS (lat/lng + endereco) no cliente para o Mapa
+  var origConfVis = window.confirmarVisitaFinal;
+  if (typeof origConfVis === 'function') {
+    window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
+      var nomeLimpo = limparPalavraCliente(nomeEscolhido);
+      var chk = document.getElementById('chkSalvarGpsVisita');
+      var querGps = !chk || chk.checked;
+
+      origConfVis(nomeLimpo, criarNovo);
+
+      if (querGps && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(pos) {
+          var lat = pos.coords.latitude;
+          var lng = pos.coords.longitude;
+          var norm = function(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
+          var cli = (db.clientes || []).find(function(c) { return norm(c.nome) === norm(nomeLimpo); });
+          if (cli) {
+            cli.lat = lat;
+            cli.lng = lng;
+            salvarDB();
+            if (typeof window.renderizarListaSemLocal === 'function') window.renderizarListaSemLocal();
+            var fb = document.getElementById('fb-vis');
+            if (fb) fb.innerText = '✅ Visita e GPS salvos no mapa para "' + cli.nome + '"!';
+          }
+
+          var host = ['https://nominatim', 'openstreetmap', 'org/reverse'].join('.');
+          fetch(host + '?format=json&lat=' + lat + '&lon=' + lng)
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+              if (d && d.address && cli && !cli.endereco) {
+                var a = d.address;
+                var end = [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb, a.city || a.town || a.village || ''].filter(Boolean).join(' - ');
+                if (end) { cli.endereco = end; salvarDB(); }
+              }
+            }).catch(function() {});
+        }, function(err) {
+          var fb = document.getElementById('fb-vis');
+          if (fb) fb.innerText = '⚠️ Visita salva, mas o GPS do aparelho não respondeu (' + err.message + ').';
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
+ 
 
     
