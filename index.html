@@ -3777,12 +3777,32 @@
     } else {
       taxa = parseFloat(String(rep.comissao).replace(',', '.')) || 5;
     }
+    // Limpa o nome do cliente falado (remove "no valor de...", "r$...", numeros, etc.)
+    var clienteBruto = t.indexOf('cliente ') !== -1 ? texto.substring(t.indexOf('cliente ') + 8) : 'Cliente Voz';
+    var clienteLimpo = clienteBruto
+      .replace(/\b(no\s+valor\s+de|valor\s+de|valor|de\s+r\$|r\$|reais|pedido|da\s+empresa|da\s+representada)\b.*$/i, '')
+      .replace(/[.,;]+$/, '')
+      .trim() || 'Cliente Voz';
 
-    var cliente = t.indexOf('cliente ') !== -1 ? texto.substring(t.indexOf('cliente ') + 8).trim() : 'Cliente Voz';
-    db.pedidos.unshift({
+    // Busca clientes semelhantes na carteira (Razao Social ou Fantasia)
+    var normCli = function(s) {
+      return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    };
+    var termoBusca = normCli(clienteLimpo);
+    var palavrasBusca = termoBusca.split(/\s+/).filter(function(p) { return p.length >= 2; });
+
+    var parecidos = (db.clientes || []).filter(function(c) {
+      var nc = normCli(c.nome);
+      var nf = normCli(c.fantasia);
+      if (nc === termoBusca || (nf && nf === termoBusca)) return true;
+      if (termoBusca.length >= 2 && (nc.indexOf(termoBusca) !== -1 || (nf && nf.indexOf(termoBusca) !== -1))) return true;
+      return palavrasBusca.length > 0 && palavrasBusca.every(function(p) { return nc.indexOf(p) !== -1 || (nf && nf.indexOf(p) !== -1); });
+    });
+
+    var dadosNovoPedido = {
       id: Date.now(),
       empresa: rep.nome,
-      cliente: cliente,
+      cliente: clienteLimpo,
       valor: valor,
       taxa: taxa,
       comissao: valor * taxa / 100,
@@ -3790,13 +3810,27 @@
       dataFollowup: null,
       obs: 'Voz',
       status: 'Faturado'
-    });
-    if (!db.clientes.some(function(c) { return c.nome.toLowerCase() === cliente.toLowerCase(); })) {
-      db.clientes.push({ id: Date.now() + 1, nome: cliente, cidade: '', fone: '', endereco: '' });
-    }
+    };
+
     inp.value = '';
-    salvarDB();
-    if (fb) fb.innerText = '✅ Pedido ' + rep.nome + ' (' + moeda(valor) + ' • ' + taxa + '%) salvo!';
+
+    // Se achou exatamente 1 cliente correspondente, vincula direto ao cadastro oficial!
+    if (parecidos.length === 1) {
+      dadosNovoPedido.cliente = parecidos[0].nome;
+      db.pedidos.unshift(dadosNovoPedido);
+      salvarDB();
+      if (fb) fb.innerText = '✅ Pedido ' + rep.nome + ' (' + moeda(valor) + ' • ' + taxa + '%) salvo para ' + parecidos[0].nome + '!';
+      return;
+    }
+
+    // Se achou mais de 1 parecido (ou nenhum), abre a janela para confirmar/escolher
+    if (typeof window.perguntarClientePedido === 'function') {
+      window.perguntarClientePedido(dadosNovoPedido);
+    } else {
+      db.pedidos.unshift(dadosNovoPedido);
+      salvarDB();
+      if (fb) fb.innerText = '✅ Pedido ' + rep.nome + ' (' + moeda(valor) + ' • ' + taxa + '%) salvo!';
+    }
   };
 
   atualizarListasRepresentadas();
@@ -3804,3 +3838,5 @@
 </script>
 </body>
 </html>
+
+    
