@@ -3748,5 +3748,103 @@
   setTimeout(sincronizarSelectsRepresentadas, 1000);
 })();
 </script>
+<script>
+(function() {
+  function ehComissaoVariavel(comissaoStr) {
+    var c = String(comissaoStr || '').toLowerCase().trim();
+    return c.indexOf('a') !== -1 || c.indexOf('-') !== -1 || c.indexOf('var') !== -1;
+  }
+
+  window.corrigirUltimoPedidoVoz = function(fraseFalada) {
+    if (!fraseFalada) return;
+    var t = fraseFalada.toLowerCase();
+    var repEncontrada = window.detectarRepresentadaPorVoz ? window.detectarRepresentadaPorVoz(t) : null;
+
+    var valorCorrigido = null;
+    var mMil = t.match(/(\d+(?:[.,]\d+)?)\s*mil\b/);
+    var mNum = t.match(/(?:r\$\s*|de\s+|valor\s+)(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/);
+    if (mMil) {
+      valorCorrigido = parseFloat(mMil[1].replace(',', '.')) * 1000;
+    } else if (mNum) {
+      var bruto = mNum[1];
+      if (bruto.indexOf('.') !== -1 && bruto.indexOf(',') !== -1) {
+        valorCorrigido = parseFloat(bruto.replace(/\./g, '').replace(',', '.'));
+      } else if (bruto.indexOf('.') !== -1 && /\.\d{3}$/.test(bruto)) {
+        valorCorrigido = parseFloat(bruto.replace(/\./g, ''));
+      } else {
+        valorCorrigido = parseFloat(bruto.replace(',', '.'));
+      }
+    }
+
+    var taxaDigitada = null;
+    if (repEncontrada && ehComissaoVariavel(repEncontrada.comissao)) {
+      var respTaxa = window.prompt(
+        '🏭 ' + repEncontrada.nome + ' (Comissão variável: ' + repEncontrada.comissao + '%)\nDigite o % de comissão deste pedido:',
+        '5'
+      );
+      if (respTaxa !== null && String(respTaxa).trim() !== '') {
+        var numTaxa = parseFloat(String(respTaxa).replace(',', '.').replace('%', ''));
+        if (!isNaN(numTaxa) && numTaxa >= 0) taxaDigitada = numTaxa;
+      }
+    }
+
+    Object.keys(localStorage).forEach(function(k) {
+      try {
+        var raw = localStorage.getItem(k);
+        if (!raw || (raw.charAt(0) !== '[' && raw.charAt(0) !== '{')) return;
+        var obj = JSON.parse(raw);
+        var arr = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.pedidos) ? obj.pedidos : null);
+        if (!arr || arr.length === 0) return;
+
+        var ult = arr[0] && arr[0].id >= (arr[arr.length - 1].id || 0) ? arr[0] : arr[arr.length - 1];
+        if (!ult || typeof ult !== 'object' || (!('valor' in ult) && !('total' in ult) && !('cliente' in ult))) return;
+
+        var alterou = false;
+        if (repEncontrada) {
+          if ('empresa' in ult) { ult.empresa = repEncontrada.nome; alterou = true; }
+          if ('representada' in ult) { ult.representada = repEncontrada.nome; alterou = true; }
+          if ('fabrica' in ult) { ult.fabrica = repEncontrada.nome; alterou = true; }
+        }
+
+        var valFinal = Number(ult.valor || ult.total || 0);
+        if (valorCorrigido && valorCorrigido > 0 && valFinal < 50 && valorCorrigido >= 100) {
+          valFinal = valorCorrigido;
+          if ('valor' in ult) { ult.valor = valFinal; alterou = true; }
+          if ('total' in ult) { ult.total = valFinal; alterou = true; }
+        }
+
+        var taxaFinal = taxaDigitada !== null ? taxaDigitada : (repEncontrada && !ehComissaoVariavel(repEncontrada.comissao) ? parseFloat(repEncontrada.comissao) : null);
+        if (taxaFinal !== null && !isNaN(taxaFinal)) {
+          if ('taxa' in ult) { ult.taxa = taxaFinal; alterou = true; }
+          if ('percentual' in ult) { ult.percentual = taxaFinal; alterou = true; }
+          if ('comissao' in ult) { ult.comissao = valFinal * (taxaFinal / 100); alterou = true; }
+        }
+
+        if (alterou) {
+          localStorage.setItem(k, JSON.stringify(obj));
+          if (typeof window.renderizarTudo === 'function') window.renderizarTudo();
+          if (typeof window.atualizarTela === 'function') window.atualizarTela();
+        }
+      } catch (e) {}
+    });
+  };
+
+  var ultimaFraseCapturada = '';
+  document.addEventListener('input', function(e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      ultimaFraseCapturada = e.target.value || '';
+    }
+  });
+
+  document.addEventListener('click', function(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (btn && /salvar|lançar|registrar|processar|voz|enviar/i.test(btn.textContent || '')) {
+      var frase = ultimaFraseCapturada;
+      setTimeout(function() { window.corrigirUltimoPedidoVoz(frase); }, 300);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
+  
