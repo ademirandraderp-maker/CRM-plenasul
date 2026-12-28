@@ -3524,7 +3524,7 @@
 })();
 </script>
 <!-- FIM MODULO RELATORIOS ESPECIFICOS COM PERIODO -->
-<!-- SINCRONIZACAO AUTOMATICA ONLINE/OFFLINE + CENTRALIZACAO APK -->
+<!-- SINCRONIZACAO SILENCIOSA ONLINE/OFFLINE + CENTRALIZACAO APK -->
 <style>
   html, body {
     max-width: 100vw !important;
@@ -3539,10 +3539,18 @@
 </style>
 <script>
 (function() {
-  // 1. Corrige deslocamento horizontal ao deslizar abas no APK
   window.addEventListener('touchend', function() {
     setTimeout(function() { window.scrollTo(0, window.scrollY); }, 60);
   }, { passive: true });
+
+  var silenciarAlert = false;
+  var origAlert = window.alert;
+  window.alert = function(msg) {
+    if (silenciarAlert && /nuvem|sincroniz|enviado|backup|sucesso/i.test(String(msg || ''))) {
+      return;
+    }
+    return origAlert.apply(this, arguments);
+  };
 
   function dispararEnvioSilencioso() {
     if (!navigator.onLine) {
@@ -3550,6 +3558,9 @@
       return;
     }
     localStorage.removeItem('crm_sync_pendente');
+    silenciarAlert = true;
+    setTimeout(function() { silenciarAlert = false; }, 5000);
+
     if (typeof window.enviarParaNuvem === 'function') {
       window.enviarParaNuvem(true);
     } else if (typeof window.syncEnviar === 'function') {
@@ -3562,7 +3573,6 @@
     }
   }
 
-  // 2. Detecta qualquer cadastro, edicao ou exclusao e agenda envio (ou guarda na fila offline)
   var timerSyncAuto = null;
   var origSetItem = localStorage.setItem;
   localStorage.setItem = function(chave, valor) {
@@ -3573,19 +3583,19 @@
     timerSyncAuto = setTimeout(dispararEnvioSilencioso, 1500);
   };
 
-  // 3. Assim que a internet voltar, envia automaticamente o que foi feito offline
   window.addEventListener('online', function() {
     if (localStorage.getItem('crm_sync_pendente') === '1') {
       setTimeout(dispararEnvioSilencioso, 1500);
     }
   });
 
-  // 4. Ao abrir o app: se tinha pendencia offline, envia; senao, puxa novidades da nuvem
   window.addEventListener('load', function() {
     setTimeout(function() {
       if (localStorage.getItem('crm_sync_pendente') === '1' && navigator.onLine) {
         dispararEnvioSilencioso();
       } else if (navigator.onLine) {
+        silenciarAlert = true;
+        setTimeout(function() { silenciarAlert = false; }, 5000);
         if (typeof window.puxarDaNuvem === 'function') {
           window.puxarDaNuvem(true);
         } else if (typeof window.syncPuxar === 'function') {
@@ -3599,5 +3609,3 @@
 </body>
 </html>
 
-
-  
