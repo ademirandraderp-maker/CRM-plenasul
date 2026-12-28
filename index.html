@@ -3896,9 +3896,45 @@
     };
   }
 })();
+<script>
+(function() {
+  function limparPalavraCliente(s) {
+    return String(s || '')
+      .replace(/^(agora|hoje|acabei de visitar|visitei|visita no|visita na|visita|fui no|fui na)\s+/i, '')
+      .replace(/^(o\s+|a\s+|os\s+|as\s+)?(cliente|loja|empresa)\s+/i, '')
+      .trim() || s;
+  }
+
+  // Intercepta o clique no OK da aba Visitas e no Assistente Rapido para limpar "cliente " e buscar por contato/fantasia tambem
+  document.addEventListener('click', function(ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    if (btn.closest('#tab-visitas') && (btn.innerText || '').trim() === 'OK') {
+      var inp = document.getElementById('vozVis');
+      if (inp && inp.value) inp.value = limparPalavraCliente(inp.value);
+    }
+  }, true);
+
+  // Faz a busca de clientes parecidos procurar tambem no campo Contato/Comprador (ex: "(ADEMIR)")
+  var origPergVis2 = window.perguntarClienteVisita;
+  if (typeof origPergVis2 === 'function') {
+    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+      var limpo = limparPalavraCliente(nomeDigitado);
+      var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
+      var t = norm(limpo);
+      var achadoPorContato = (db.clientes || []).find(function(c) {
+        return (c.contato && norm(c.contato).indexOf(t) !== -1) || (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
+      });
+      if (achadoPorContato) {
+        return origPergVis2(achadoPorContato.nome, data, status, obs);
+      }
+      return origPergVis2(limpo, data, status, obs);
+    };
+  }
+})();
 </script>
 </body>
 </html>
- 
+
 
     
