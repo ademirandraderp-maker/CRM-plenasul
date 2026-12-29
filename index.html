@@ -3836,66 +3836,7 @@
   atualizarListasRepresentadas();
 })();
 </script>
- <script>
-(function() {
-  function limparPalavraCliente(nome) {
-    return String(nome || '')
-      .replace(/^(agora|hoje|acabei de visitar|visitei|visita|fui no|fui na)\s+/i, '')
-      .replace(/^(o\s+|a\s+|os\s+|as\s+)?(cliente|loja|empresa)\s+/i, '')
-      .trim() || nome;
-  }
-
-  // 1. Remove a palavra "cliente" antes de abrir o modal de visita
-  var origPergVis = window.perguntarClienteVisita;
-  if (typeof origPergVis === 'function') {
-    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
-      return origPergVis(limparPalavraCliente(nomeDigitado), data, status, obs);
-    };
-  }
-
-  // 2. Ao confirmar a visita, limpa o nome e grava GPS (lat/lng + endereco) no cliente para o Mapa
-  var origConfVis = window.confirmarVisitaFinal;
-  if (typeof origConfVis === 'function') {
-    window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
-      var nomeLimpo = limparPalavraCliente(nomeEscolhido);
-      var chk = document.getElementById('chkSalvarGpsVisita');
-      var querGps = !chk || chk.checked;
-
-      origConfVis(nomeLimpo, criarNovo);
-
-      if (querGps && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(function(pos) {
-          var lat = pos.coords.latitude;
-          var lng = pos.coords.longitude;
-          var norm = function(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
-          var cli = (db.clientes || []).find(function(c) { return norm(c.nome) === norm(nomeLimpo); });
-          if (cli) {
-            cli.lat = lat;
-            cli.lng = lng;
-            salvarDB();
-            if (typeof window.renderizarListaSemLocal === 'function') window.renderizarListaSemLocal();
-            var fb = document.getElementById('fb-vis');
-            if (fb) fb.innerText = '✅ Visita e GPS salvos no mapa para "' + cli.nome + '"!';
-          }
-
-          var host = ['https://nominatim', 'openstreetmap', 'org/reverse'].join('.');
-          fetch(host + '?format=json&lat=' + lat + '&lon=' + lng)
-            .then(function(r) { return r.json(); })
-            .then(function(d) {
-              if (d && d.address && cli && !cli.endereco) {
-                var a = d.address;
-                var end = [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb, a.city || a.town || a.village || ''].filter(Boolean).join(' - ');
-                if (end) { cli.endereco = end; salvarDB(); }
-              }
-            }).catch(function() {});
-        }, function(err) {
-          var fb = document.getElementById('fb-vis');
-          if (fb) fb.innerText = '⚠️ Visita salva, mas o GPS do aparelho não respondeu (' + err.message + ').';
-        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-      }
-    };
-  }
-})();
+<!-- FIX DEFINITIVO VISITAS, MICROFONE, NOME CLIENTE E CONTATO/FANTASIA -->
 <script>
 (function() {
   function limparPalavraCliente(s) {
@@ -3905,100 +3846,100 @@
       .trim() || s;
   }
 
-  function resolverClienteExistente(nomeBruto) {
-    var limpo = limparPalavraCliente(nomeBruto);
-    var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
-    var t = norm(limpo);
-    if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return limpo;
-    var achado = db.clientes.find(function(c) {
-      return norm(c.nome) === t || (c.contato && norm(c.contato).indexOf(t) !== -1) || (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
+  function normTxt(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  }
+
+  function buscarClientesCarteira(termoLimpo) {
+    var t = normTxt(termoLimpo);
+    if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return [];
+    var palavras = t.split(/\s+/).filter(function(p) { return p.length >= 2; });
+    return db.clientes.filter(function(c) {
+      var campos = [normTxt(c.nome), normTxt(c.contato), normTxt(c.fantasia)].filter(Boolean).join(' ');
+      if (!campos) return false;
+      return campos.indexOf(t) !== -1 || (palavras.length > 0 && palavras.every(function(p) { return campos.indexOf(p) !== -1; }));
     });
-    return achado ? achado.nome : limpo;
   }
 
-  // 1. Intercepta abrirConfirmacaoRegistro (usada pelo OK da aba Visitas)
-  var origAbrirConf = window.abrirConfirmacaoRegistro;
-  if (typeof origAbrirConf === 'function') {
-    window.abrirConfirmacaoRegistro = function(dados) {
-      if (dados && dados.nomeDigitado) {
-        dados.nomeDigitado = resolverClienteExistente(dados.nomeDigitado);
-      }
-      return origAbrirConf(dados);
-    };
-  }
+  window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
+    var limpo = limparPalavraCliente(nomeDigitado);
+    var parecidos = buscarClientesCarteira(limpo);
+    var modal = document.getElementById('modalEdicao');
+    var titulo = document.getElementById('modalTitulo');
+    var corpo = document.getElementById('modalCorpo');
+    if (!modal || !titulo || !corpo) return;
 
-  // 2. Intercepta perguntarClienteVisita (usada pelo Assistente Rapido da Home)
-  var origPergVis2 = window.perguntarClienteVisita;
-  if (typeof origPergVis2 === 'function') {
-    window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
-      return origPergVis2(resolverClienteExistente(nomeDigitado), data, status, obs);
-    };
-  }
-})();
-  // 3. Garante que, mesmo se algum fluxo antigo abrir o modal com "cliente ...", ele limpa e vincula na hora!
-  var corpoModal = document.getElementById('modalCorpo');
-  if (corpoModal) {
-    new MutationObserver(function() {
-      var p = corpoModal.querySelector('p');
-      if (!p || p.dataset.limpoOk) return;
-      p.dataset.limpoOk = '1';
-      var m = (p.innerText || '').match(/"([^"]+)"/);
-      if (m && m[1]) {
-        var original = m[1];
-        var corrigido = resolverClienteExistente(original);
-        if (corrigido !== original) {
-          var achadoNaBase = (db.clientes || []).find(function(c) { return c.nome === corrigido; });
-          if (achadoNaBase && window._visitaPendente) {
-            document.getElementById('modalEdicao').classList.remove('open');
-            db.visitas.unshift({
-              id: Date.now(),
-              cliente: achadoNaBase.nome,
-              data: window._visitaPendente.data || hojeISO(),
-              status: window._visitaPendente.status || 'Visita de Rotina',
-              obs: window._visitaPendente.obs || ''
-            });
-            salvarDB();
-            var fb = document.getElementById('fb-vis');
-            if (fb) fb.innerText = '✅ Visita vinculada direto a "' + achadoNaBase.nome + '"!';
-            return;
-          }
-          p.innerHTML = p.innerHTML.replace('"' + original + '"', '"' + corrigido + '"');
-          var btnCad = document.getElementById('btnConfCad');
-          if (btnCad) {
-            btnCad.onclick = function() {
-              var dt = document.getElementById('confData') ? document.getElementById('confData').value : hojeISO();
-              document.getElementById('modalEdicao').classList.remove('open');
-              concluirRegistroConfirmado({ tipo: 'visita', nomeDigitado: corrigido, data: dt, status: 'Visita de Rotina', obs: '' }, corrigido, true);
-            };
-          }
-        }
-      }
-    }).observe(corpoModal, { childList: true });
-  }
-  // 4. Corrige o botao Microfone (processarVisitaVoz) e pergunta quando achar pelo Contato/Fantasia
-  var origBuscPar = window.buscarClienteParecido;
-  window.buscarClienteParecido = function(termo) {
-    var limpo = limparPalavraCliente(termo);
-    var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
-    var t = norm(limpo);
-    if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return null;
+    window._visitaPendente = { data: data || hojeISO(), status: status || 'Visita de Rotina', obs: obs || '' };
+    titulo.innerText = parecidos.length ? '🔍 Confirmar Cliente da Visita' : '🆕 Novo Cliente na Carteira';
 
-    // 1. Match exato no nome principal
-    var exato = db.clientes.find(function(c) { return norm(c.nome) === t; });
-    if (exato) return { cliente: exato, exato: true };
+    var botoesParecidos = parecidos.map(function(c) {
+      var safeN = c.nome.replace(/'/g, "\\'");
+      var extra = [c.contato ? 'Contato: ' + c.contato : '', c.cidade || ''].filter(Boolean).join(' • ');
+      return '<button type="button" class="btn btn-primary" style="margin-top:8px;text-align:left;justify-content:flex-start;" onclick="confirmarVisitaFinal(\'' +
+        safeN + '\', false)">✅ ' + c.nome + (extra ? ' (' + extra + ')' : '') + '</button>';
+    }).join('');
 
-    // 2. Match parcial no Nome, Contato/Comprador (ex: ADEMIR) ou Fantasia -> retorna exato:false para PERGUNTAR!
-    var parcial = db.clientes.find(function(c) {
-      return norm(c.nome).indexOf(t) !== -1 ||
-             t.indexOf(norm(c.nome)) !== -1 ||
-             (c.contato && norm(c.contato).indexOf(t) !== -1) ||
-             (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
-    });
-    if (parcial) return { cliente: parcial, exato: false };
-    return origBuscPar ? origBuscPar(limpo) : null;
+    var safeLimpo = limpo.replace(/'/g, "\\'");
+    corpo.innerHTML =
+      '<p style="font-size:14px;color:var(--muted);margin:0 0 8px;">Cliente identificado: <strong style="color:#fff;">"' + limpo + '"</strong></p>' +
+      '<label>Data da Visita</label><input type="date" id="confVisData" value="' + (data || hojeISO()) + '" style="margin-bottom:8px;" />' +
+      '<label id="boxCheckGpsVis" style="display:flex;align-items:center;gap:8px;background:#0f172a;border:1px solid #0284c7;padding:10px;border-radius:10px;margin:8px 0;color:#38bdf8;font-size:13px;cursor:pointer;">' +
+      '<input type="checkbox" id="chkSalvarGpsVisita" checked style="width:18px;height:18px;margin:0;" /><span>📍 Fixar minha localizacao GPS atual neste cliente</span></label>' +
+      (parecidos.length ? '<div style="font-size:13px;font-weight:700;color:#10b981;margin-top:6px;">Toque no cliente cadastrado:</div>' + botoesParecidos : '') +
+      '<button type="button" class="btn btn-outline" style="margin-top:10px;border-color:#f59e0b;color:#fde68a;" onclick="confirmarVisitaFinal(\'' +
+      safeLimpo + '\', true)">➕ Cadastrar "' + limpo + '" como novo</button>' +
+      '<button type="button" class="btn btn-outline" style="color:var(--danger);" onclick="fecharModal()">❌ Cancelar</button>';
+
+    modal.classList.add('open');
   };
 
-  // Sobrescreve processarVisitaVoz (chamada pelo Microfone) para limpar "cliente " e abrir a confirmacao
+  window.confirmarVisitaFinal = function(nomeEscolhido, criarNovo) {
+    var nomeLimpo = limparPalavraCliente(nomeEscolhido);
+    var dataFinal = document.getElementById('confVisData') ? document.getElementById('confVisData').value : window._visitaPendente.data;
+    var chk = document.getElementById('chkSalvarGpsVisita');
+    var querGps = chk && chk.checked;
+
+    if (criarNovo && !db.clientes.some(function(c) { return normTxt(c.nome) === normTxt(nomeLimpo); })) {
+      db.clientes.unshift({ id: Date.now(), nome: nomeLimpo, cidade: '', fone: '', endereco: '', contato: '' });
+    }
+    db.visitas.unshift({
+      id: Date.now() + 1,
+      cliente: nomeLimpo,
+      data: dataFinal || hojeISO(),
+      status: window._visitaPendente.status,
+      obs: window._visitaPendente.obs
+    });
+    fecharModal();
+    salvarDB();
+
+    var fb = document.getElementById('fb-vis');
+    if (fb) fb.innerText = '✅ Visita em "' + nomeLimpo + '" registrada!';
+
+    if (querGps && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        var lat = pos.coords.latitude;
+        var lng = pos.coords.longitude;
+        var cli = (db.clientes || []).find(function(c) { return normTxt(c.nome) === normTxt(nomeLimpo); });
+        if (cli) {
+          cli.lat = lat;
+          cli.lng = lng;
+          salvarDB();
+          if (typeof window.renderizarListaSemLocal === 'function') window.renderizarListaSemLocal();
+        }
+        var host = ['https://nominatim', 'openstreetmap', 'org/reverse'].join('.');
+        fetch(host + '?format=json&lat=' + lat + '&lon=' + lng)
+          .then(function(r) { return r.json(); })
+          .then(function(d) {
+            if (d && d.address && cli && !cli.endereco) {
+              var a = d.address;
+              var end = [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb, a.city || a.town || a.village || ''].filter(Boolean).join(' - ');
+              if (end) { cli.endereco = end; salvarDB(); }
+            }
+          }).catch(function() {});
+      }, function() {}, { enableHighAccuracy: true, timeout: 10000 });
+    }
+  };
+
   window.processarVisitaVoz = function() {
     var inp = document.getElementById('vozVis');
     var txt = inp ? inp.value.trim() : '';
@@ -4009,12 +3950,29 @@
     var obs = partes.slice(1).join(' - ').trim() || txt;
     if (!cliLimpo) return;
     inp.value = '';
-    if (typeof window.abrirConfirmacaoRegistro === 'function') {
-      window.abrirConfirmacaoRegistro({ tipo: 'visita', nomeDigitado: cliLimpo, data: hojeISO(), status: 'Visita de Rotina', obs: obs });
-    }
+    window.perguntarClienteVisita(cliLimpo, hojeISO(), 'Visita de Rotina', obs);
+  };
+
+  window.ouvirVisita = function() {
+    var fb = document.getElementById('fb-vis');
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { if (fb) fb.innerText = 'Use o microfone do teclado na caixa ao lado.'; return; }
+    var r = new SR();
+    r.lang = 'pt-BR';
+    if (fb) fb.innerText = 'Ouvindo... Fale a visita agora';
+    r.onresult = function(e) {
+      var inp = document.getElementById('vozVis');
+      if (inp) inp.value = e.results[0][0].transcript;
+      window.processarVisitaVoz();
+    };
+    r.onerror = function() { if (fb) fb.innerText = 'Use o microfone do teclado na caixa ao lado.'; };
+    r.start();
   };
 })();
 </script>
 </body>
 </html>
+ 
+  
+
 
