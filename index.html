@@ -3935,6 +3935,48 @@
     };
   }
 })();
+  // 3. Garante que, mesmo se algum fluxo antigo abrir o modal com "cliente ...", ele limpa e vincula na hora!
+  var corpoModal = document.getElementById('modalCorpo');
+  if (corpoModal) {
+    new MutationObserver(function() {
+      var p = corpoModal.querySelector('p');
+      if (!p || p.dataset.limpoOk) return;
+      p.dataset.limpoOk = '1';
+      var m = (p.innerText || '').match(/"([^"]+)"/);
+      if (m && m[1]) {
+        var original = m[1];
+        var corrigido = resolverClienteExistente(original);
+        if (corrigido !== original) {
+          var achadoNaBase = (db.clientes || []).find(function(c) { return c.nome === corrigido; });
+          if (achadoNaBase && window._visitaPendente) {
+            document.getElementById('modalEdicao').classList.remove('open');
+            db.visitas.unshift({
+              id: Date.now(),
+              cliente: achadoNaBase.nome,
+              data: window._visitaPendente.data || hojeISO(),
+              status: window._visitaPendente.status || 'Visita de Rotina',
+              obs: window._visitaPendente.obs || ''
+            });
+            salvarDB();
+            var fb = document.getElementById('fb-vis');
+            if (fb) fb.innerText = '✅ Visita vinculada direto a "' + achadoNaBase.nome + '"!';
+            return;
+          }
+          p.innerHTML = p.innerHTML.replace('"' + original + '"', '"' + corrigido + '"');
+          var btnCad = document.getElementById('btnConfCad');
+          if (btnCad) {
+            btnCad.onclick = function() {
+              var dt = document.getElementById('confData') ? document.getElementById('confData').value : hojeISO();
+              document.getElementById('modalEdicao').classList.remove('open');
+              concluirRegistroConfirmado({ tipo: 'visita', nomeDigitado: corrigido, data: dt, status: 'Visita de Rotina', obs: '' }, corrigido, true);
+            };
+          }
+        }
+      }
+    }).observe(corpoModal, { childList: true });
+  }
+})();
 </script>
 </body>
 </html>
+
