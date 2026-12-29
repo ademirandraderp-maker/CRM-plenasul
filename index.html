@@ -3905,36 +3905,36 @@
       .trim() || s;
   }
 
-  // Intercepta o clique no OK da aba Visitas e no Assistente Rapido para limpar "cliente " e buscar por contato/fantasia tambem
-  document.addEventListener('click', function(ev) {
-    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (!btn) return;
-    if (btn.closest('#tab-visitas') && (btn.innerText || '').trim() === 'OK') {
-      var inp = document.getElementById('vozVis');
-      if (inp && inp.value) inp.value = limparPalavraCliente(inp.value);
-    }
-  }, true);
+  function resolverClienteExistente(nomeBruto) {
+    var limpo = limparPalavraCliente(nomeBruto);
+    var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
+    var t = norm(limpo);
+    if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return limpo;
+    var achado = db.clientes.find(function(c) {
+      return norm(c.nome) === t || (c.contato && norm(c.contato).indexOf(t) !== -1) || (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
+    });
+    return achado ? achado.nome : limpo;
+  }
 
-  // Faz a busca de clientes parecidos procurar tambem no campo Contato/Comprador (ex: "(ADEMIR)")
+  // 1. Intercepta abrirConfirmacaoRegistro (usada pelo OK da aba Visitas)
+  var origAbrirConf = window.abrirConfirmacaoRegistro;
+  if (typeof origAbrirConf === 'function') {
+    window.abrirConfirmacaoRegistro = function(dados) {
+      if (dados && dados.nomeDigitado) {
+        dados.nomeDigitado = resolverClienteExistente(dados.nomeDigitado);
+      }
+      return origAbrirConf(dados);
+    };
+  }
+
+  // 2. Intercepta perguntarClienteVisita (usada pelo Assistente Rapido da Home)
   var origPergVis2 = window.perguntarClienteVisita;
   if (typeof origPergVis2 === 'function') {
     window.perguntarClienteVisita = function(nomeDigitado, data, status, obs) {
-      var limpo = limparPalavraCliente(nomeDigitado);
-      var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
-      var t = norm(limpo);
-      var achadoPorContato = (db.clientes || []).find(function(c) {
-        return (c.contato && norm(c.contato).indexOf(t) !== -1) || (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
-      });
-      if (achadoPorContato) {
-        return origPergVis2(achadoPorContato.nome, data, status, obs);
-      }
-      return origPergVis2(limpo, data, status, obs);
+      return origPergVis2(resolverClienteExistente(nomeDigitado), data, status, obs);
     };
   }
 })();
 </script>
 </body>
 </html>
-
-
-    
