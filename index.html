@@ -3975,6 +3975,44 @@
       }
     }).observe(corpoModal, { childList: true });
   }
+  // 4. Corrige o botao Microfone (processarVisitaVoz) e pergunta quando achar pelo Contato/Fantasia
+  var origBuscPar = window.buscarClienteParecido;
+  window.buscarClienteParecido = function(termo) {
+    var limpo = limparPalavraCliente(termo);
+    var norm = function(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
+    var t = norm(limpo);
+    if (!t || typeof db === 'undefined' || !Array.isArray(db.clientes)) return null;
+
+    // 1. Match exato no nome principal
+    var exato = db.clientes.find(function(c) { return norm(c.nome) === t; });
+    if (exato) return { cliente: exato, exato: true };
+
+    // 2. Match parcial no Nome, Contato/Comprador (ex: ADEMIR) ou Fantasia -> retorna exato:false para PERGUNTAR!
+    var parcial = db.clientes.find(function(c) {
+      return norm(c.nome).indexOf(t) !== -1 ||
+             t.indexOf(norm(c.nome)) !== -1 ||
+             (c.contato && norm(c.contato).indexOf(t) !== -1) ||
+             (c.fantasia && norm(c.fantasia).indexOf(t) !== -1);
+    });
+    if (parcial) return { cliente: parcial, exato: false };
+    return origBuscPar ? origBuscPar(limpo) : null;
+  };
+
+  // Sobrescreve processarVisitaVoz (chamada pelo Microfone) para limpar "cliente " e abrir a confirmacao
+  window.processarVisitaVoz = function() {
+    var inp = document.getElementById('vozVis');
+    var txt = inp ? inp.value.trim() : '';
+    if (!txt) return;
+    var semVerbo = txt.replace(/^(visitei|visita no|visita na|visita|fui no|fui na)\s+(o\s+|a\s+|os\s+|as\s+)?/i, '').trim();
+    var partes = semVerbo.split(/,| observacao | observação | obs | pediu | disse /i);
+    var cliLimpo = limparPalavraCliente(partes[0] || '');
+    var obs = partes.slice(1).join(' - ').trim() || txt;
+    if (!cliLimpo) return;
+    inp.value = '';
+    if (typeof window.abrirConfirmacaoRegistro === 'function') {
+      window.abrirConfirmacaoRegistro({ tipo: 'visita', nomeDigitado: cliLimpo, data: hojeISO(), status: 'Visita de Rotina', obs: obs });
+    }
+  };
 })();
 </script>
 </body>
