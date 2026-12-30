@@ -3970,8 +3970,123 @@
   };
 })();
 </script>
+ <!-- RESUMO DE DESPESAS AGRUPADAS POR CATEGORIA NO CRM PLENASUL -->
+<script>
+(function() {
+  var CORES_CAT = {
+    'Combustível': '#ef4444',
+    'Pedágio': '#f59e0b',
+    'Alimentação': '#10b981',
+    'Hospedagem': '#3b82f6',
+    'Manutenção': '#8b5cf6',
+    'Outros': '#64748b'
+  };
+
+  var filtroCatAtivo = 'TODAS';
+
+  function injetarCardResumoDespesas() {
+    var listaDesp = document.getElementById('listaDespesas');
+    if (!listaDesp || document.getElementById('cardResumoCatDesp')) return;
+    var cardPai = listaDesp.closest('.card');
+    if (!cardPai) return;
+
+    var box = document.createElement('div');
+    box.id = 'cardResumoCatDesp';
+    box.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:14px;';
+    box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
+      '<strong style="font-size:14px;color:#38bdf8;">📊 Total por Categoria</strong>' +
+      '<select id="selPeriodoDespCat" onchange="renderizarResumoCategoriasDesp()" style="width:auto;padding:5px 8px;font-size:12px;font-weight:700;">' +
+      '<option value="mes" selected>Mês Atual</option>' +
+      '<option value="ano">Ano Atual</option>' +
+      '<option value="tudo">Todo Histórico</option>' +
+      '</select></div>' +
+      '<div id="totalGeralDespCat" style="font-size:20px;font-weight:800;color:#ef4444;margin-bottom:10px;">R$ 0,00</div>' +
+      '<div id="listaBarrasCatDesp"></div>';
+
+    cardPai.insertBefore(box, listaDesp);
+  }
+
+  window.selecionarFiltroCatDesp = function(cat) {
+    filtroCatAtivo = (filtroCatAtivo === cat) ? 'TODAS' : cat;
+    if (typeof window.renderizarTudo === 'function') window.renderizarTudo();
+  };
+
+  window.renderizarResumoCategoriasDesp = function() {
+    injetarCardResumoDespesas();
+    var boxBarras = document.getElementById('listaBarrasCatDesp');
+    var elTotal = document.getElementById('totalGeralDespCat');
+    if (!boxBarras || !elTotal || typeof db === 'undefined') return;
+
+    var per = document.getElementById('selPeriodoDespCat') ? document.getElementById('selPeriodoDespCat').value : 'mes';
+    var hoje = typeof hojeISO === 'function' ? hojeISO() : new Date().toISOString().slice(0, 10);
+
+    var filtradas = (db.despesas || []).filter(function(d) {
+      var dt = String(d.data || '');
+      if (per === 'mes') return dt.indexOf(hoje.slice(0, 7)) === 0;
+      if (per === 'ano') return dt.indexOf(hoje.slice(0, 4)) === 0;
+      return true;
+    });
+
+    var somaTotal = filtradas.reduce(function(acc, d) { return acc + Number(d.valor || 0); }, 0);
+    elTotal.innerText = typeof moeda === 'function' ? moeda(somaTotal) : ('R$ ' + somaTotal.toFixed(2).replace('.', ','));
+
+    var grupos = {};
+    filtradas.forEach(function(d) {
+      var c = d.cat || d.categoria || 'Outros';
+      grupos[c] = (grupos[c] || 0) + Number(d.valor || 0);
+    });
+
+    var ordenado = Object.keys(grupos).map(function(c) {
+      return { cat: c, val: grupos[c], pct: somaTotal > 0 ? Math.round((grupos[c] / somaTotal) * 100) : 0 };
+    }).sort(function(a, b) { return b.val - a.val; });
+
+    if (!ordenado.length) {
+      boxBarras.innerHTML = '<div style="font-size:13px;color:#94a3b8;">Nenhuma despesa neste período.</div>';
+    } else {
+      boxBarras.innerHTML = ordenado.map(function(item) {
+        var cor = CORES_CAT[item.cat] || '#38bdf8';
+        var ativo = filtroCatAtivo === item.cat;
+        var valFmt = typeof moeda === 'function' ? moeda(item.val) : ('R$ ' + item.val.toFixed(2).replace('.', ','));
+        return '<div onclick="selecionarFiltroCatDesp(\'' + item.cat.replace(/'/g, "\\'") + '\')" style="background:' + (ativo ? '#1e293b' : '#121216') + ';border:1px solid ' + (ativo ? cor : '#27272a') + ';border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px;">' +
+          '<strong style="color:#fff;">' + item.cat + (ativo ? ' (filtrado)' : '') + '</strong>' +
+          '<span><span style="color:#94a3b8;margin-right:8px;">' + item.pct + '%</span><strong style="color:' + cor + ';">' + valFmt + '</strong></span></div>' +
+          '<div style="width:100%;height:6px;background:#1e293b;border-radius:4px;overflow:hidden;">' +
+          '<div style="width:' + item.pct + '%;height:100%;background:' + cor + ';"></div></div></div>';
+      }).join('');
+    }
+
+    var listaEl = document.getElementById('listaDespesas');
+    if (listaEl) {
+      var itensLista = filtroCatAtivo === 'TODAS' ? filtradas : filtradas.filter(function(d) { return (d.cat || d.categoria || 'Outros') === filtroCatAtivo; });
+      listaEl.innerHTML = itensLista.map(function(d) {
+        var valFmt = typeof moeda === 'function' ? moeda(d.valor) : ('R$ ' + Number(d.valor || 0).toFixed(2).replace('.', ','));
+        return '<div class="list-item"><div><strong style="font-size:15px;">' + (d.cat || d.categoria || 'Outros') + '</strong>' +
+          '<div style="font-size:13px;color:var(--muted);">' + (d.desc || '') + ' (' + (d.data || '') + ')</div></div>' +
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<strong style="color:var(--danger);font-size:16px;">' + valFmt + '</strong>' +
+          '<div class="menu-wrap"><button class="btn-dots" onclick="toggleMenuItem(\'d' + d.id + '\')">⋮</button>' +
+          '<div id="drop-d' + d.id + '" class="drop-box">' +
+          '<button onclick="editarDespesa(' + d.id + ')">✏️ Editar</button>' +
+          '<button class="del" onclick="excluirDespesa(' + d.id + ')">🗑️ Excluir</button></div></div></div></div>';
+      }).join('');
+    }
+  };
+
+  var renderOrigDesp = window.renderizarTudo;
+  if (typeof renderOrigDesp === 'function') {
+    window.renderizarTudo = function() {
+      renderOrigDesp();
+      renderizarResumoCategoriasDesp();
+    };
+  }
+  renderizarResumoCategoriasDesp();
+})();
+</script>
 </body>
 </html>
+ 
  
   
 
