@@ -4084,8 +4084,161 @@
   renderizarResumoCategoriasDesp();
 })();
 </script>
+<!-- CATEGORIAS PERSONALIZAVEIS DE DESPESAS (LANCAMENTO, EDICAO, VOZ E RESUMO) -->
+<script>
+(function() {
+  var CATS_BASE = ['Combustível', 'Pedágio', 'Alimentação', 'Hospedagem', 'Manutenção', 'Outros'];
+  var PALETA_EXTRA = ['#06b6d4', '#ec4899', '#84cc16', '#f97316', '#a855f7', '#14b8a6', '#eab308'];
+
+  window.getCategoriasDespPlena = function() {
+    var extras = [];
+    try {
+      var salvo = JSON.parse(localStorage.getItem('crm_cats_despesas_v1') || '[]');
+      if (Array.isArray(salvo)) extras = salvo;
+    } catch (e) {}
+    if (typeof db !== 'undefined' && Array.isArray(db.despesas)) {
+      db.despesas.forEach(function(d) {
+        var c = (d.cat || d.categoria || '').trim();
+        if (c && CATS_BASE.indexOf(c) === -1 && extras.indexOf(c) === -1) extras.push(c);
+      });
+    }
+    var todas = CATS_BASE.slice(0, -1).concat(extras).concat(['Outros']);
+    return todas.filter(function(item, pos) { return todas.indexOf(item) === pos; });
+  };
+
+  window.cadastrarNovaCategoriaDesp = function(selectAlvo) {
+    var nova = window.prompt('📂 Digite o nome da nova categoria de despesa\n(Ex: Convênio, Imposto, Telefone, Escritório):', '');
+    if (!nova || !nova.trim()) {
+      if (selectAlvo && selectAlvo.value === '__NOVA__') selectAlvo.value = 'Outros';
+      return null;
+    }
+    var nomeLimpo = nova.trim();
+    nomeLimpo = nomeLimpo.charAt(0).toUpperCase() + nomeLimpo.slice(1);
+
+    var extras = [];
+    try {
+      extras = JSON.parse(localStorage.getItem('crm_cats_despesas_v1') || '[]');
+      if (!Array.isArray(extras)) extras = [];
+    } catch (e) { extras = []; }
+
+    if (CATS_BASE.indexOf(nomeLimpo) === -1 && extras.indexOf(nomeLimpo) === -1) {
+      extras.push(nomeLimpo);
+      localStorage.setItem('crm_cats_despesas_v1', JSON.stringify(extras));
+    }
+
+    sincronizarSelectsCategoriasDesp(nomeLimpo, selectAlvo);
+    if (typeof window.renderizarResumoCategoriasDesp === 'function') window.renderizarResumoCategoriasDesp();
+    return nomeLimpo;
+  };
+
+  function sincronizarSelectsCategoriasDesp(selecionarNome, selectEspecifico) {
+    var lista = window.getCategoriasDespPlena();
+    document.querySelectorAll('select').forEach(function(sel) {
+      if (sel.id === 'selPeriodoDespCat' || sel.id === 'pedEmpresa' || sel.id === 'filtroEmpresa' || sel.id === 'selTemaApp') return;
+      var opcoesTxt = Array.from(sel.options).map(function(o) { return o.text; }).join('|');
+      var ehSelectCat = sel.id === 'despCat' || (opcoesTxt.indexOf('Combustível') !== -1 && opcoesTxt.indexOf('Pedágio') !== -1);
+      if (!ehSelectCat) return;
+
+      var valAnterior = sel.value;
+      sel.innerHTML = lista.map(function(c) {
+        return '<option value="' + c + '">' + c + '</option>';
+      }).join('') + '<option value="__NOVA__">➕ + Cadastrar Nova Categoria...</option>';
+
+      if (selecionarNome && (selectEspecifico === sel || !selectEspecifico)) {
+        sel.value = selecionarNome;
+      } else if (valAnterior && valAnterior !== '__NOVA__' && lista.indexOf(valAnterior) !== -1) {
+        sel.value = valAnterior;
+      }
+
+      if (!sel.dataset.catListenerOk) {
+        sel.dataset.catListenerOk = '1';
+        sel.addEventListener('change', function() {
+          if (this.value === '__NOVA__') {
+            window.cadastrarNovaCategoriaDesp(this);
+          }
+        });
+      }
+    });
+  }
+
+  // 1. Adiciona botao "+ Nova Categoria" na tela de lancar despesa
+  function injetarBotaoNovaCatTela() {
+    var selDesp = document.getElementById('despCat');
+    if (!selDesp || document.getElementById('btnAddCatDespTela')) return;
+    var btn = document.createElement('button');
+    btn.id = 'btnAddCatDespTela';
+    btn.type = 'button';
+    btn.className = 'btn btn-outline';
+    btn.style.cssText = 'padding:6px 10px;font-size:12px;margin:4px 0 8px;border-color:#38bdf8;color:#38bdf8;width:auto;';
+    btn.innerText = '➕ Nova Categoria de Despesa';
+    btn.onclick = function() { window.cadastrarNovaCategoriaDesp(selDesp); };
+    selDesp.parentNode.insertBefore(btn, selDesp.nextSibling);
+  }
+
+  // 2. Observa abertura do modal "Editar Despesa" para atualizar as opcoes de categoria
+  var corpoModal = document.getElementById('modalCorpo');
+  if (corpoModal) {
+    new MutationObserver(function() {
+      setTimeout(function() { sincronizarSelectsCategoriasDesp(); }, 30);
+    }).observe(corpoModal, { childList: true });
+  }
+
+  // 3. Reconhece as categorias personalizadas tambem no ditado por voz de despesas
+  var procVozAntigo = window.processarTexto;
+  if (typeof procVozAntigo === 'function') {
+    window.processarTexto = function(inputId, tipo) {
+      var inp = document.getElementById(inputId);
+      var texto = inp ? inp.value.trim() : '';
+      var t = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      var ehDesp = tipo === 'desp' || /\b(despesa|gastei|paguei|combustivel|pedagio|almoco|jantar|hotel|oficina)\b/.test(t);
+
+      var res = procVozAntigo(inputId, tipo);
+
+      if (ehDesp && texto && typeof db !== 'undefined' && Array.isArray(db.despesas) && db.despesas.length > 0) {
+        var ultima = db.despesas[0];
+        var listaCats = window.getCategoriasDespPlena();
+        for (var i = 0; i < listaCats.length; i++) {
+          var cNome = listaCats[i];
+          if (cNome === 'Outros') continue;
+          var cNorm = cNome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (t.indexOf(cNorm) !== -1 && (ultima.cat === 'Outros' || ultima.categoria === 'Outros')) {
+            if ('cat' in ultima) ultima.cat = cNome;
+            if ('categoria' in ultima) ultima.categoria = cNome;
+            if (typeof window.salvarDB === 'function') window.salvarDB();
+            break;
+          }
+        }
+      }
+      return res;
+    };
+  }
+
+  // 4. Garante cores distintas no painel Total por Categoria para categorias novas
+  var renderCatOrig = window.renderizarResumoCategoriasDesp;
+  if (typeof renderCatOrig === 'function') {
+    window.renderizarResumoCategoriasDesp = function() {
+      sincronizarSelectsCategoriasDesp();
+      renderCatOrig();
+      var barras = document.querySelectorAll('#listaBarrasCatDesp > div');
+      barras.forEach(function(b, idx) {
+        var fill = b.querySelector('div > div');
+        var valTxt = b.querySelector('span > strong');
+        if (fill && fill.style.background === 'rgb(56, 189, 248)') {
+          var corAlt = PALETA_EXTRA[idx % PALETA_EXTRA.length];
+          fill.style.background = corAlt;
+          if (valTxt) valTxt.style.color = corAlt;
+        }
+      });
+    };
+  }
+
+  injetarBotaoNovaCatTela();
+  sincronizarSelectsCategoriasDesp();
+})();
+</script>
 </body>
 </html>
+
  
  
   
