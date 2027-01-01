@@ -4486,5 +4486,89 @@
   }, 400);
 })();
 </script>
+<script translate="no">
+(function() {
+  setInterval(function() {
+    var lbl = document.querySelector('#crmLblPer');
+    var raw = localStorage.getItem('rep_crm_db');
+    if (!lbl || !raw) return;
+
+    var cardRep = Array.from(document.querySelectorAll('.card')).find(function(c) {
+      return (c.innerText || '').indexOf('Comissões por Representada') !== -1;
+    });
+    if (!cardRep) return;
+
+    var txt = (lbl.innerText || '').trim();
+    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    var modo = 'mes', mesIso = '', anoIso = '2027';
+    document.querySelectorAll('[data-cm]').forEach(function(b) {
+      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') modo = b.getAttribute('data-cm');
+    });
+    var mMatch = txt.match(/^([A-Za-zçãõéíóúâêô]+)\s+(\d{4})$/);
+    if (mMatch) {
+      var idx = meses.findIndex(function(x) { return x.toLowerCase() === mMatch[1].toLowerCase(); });
+      if (idx >= 0) mesIso = mMatch[2] + '-' + String(idx + 1).padStart(2, '0');
+    }
+    var aMatch = txt.match(/Ano\s+(\d{4})/);
+    if (aMatch) anoIso = aMatch[1];
+    var inpI = document.querySelector('#crmPerRow input:nth-child(1)');
+    var inpF = document.querySelector('#crmPerRow input:nth-child(2)');
+    var ini = inpI ? inpI.value : '', fim = inpF ? inpF.value : '';
+
+    function bate(dStr) {
+      if (modo === 'tudo') return true;
+      var s = String(dStr || '').trim();
+      if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) { var p = s.slice(0, 10).split('/'); s = p[2] + '-' + p[1] + '-' + p[0]; }
+      else { s = s.slice(0, 10); }
+      if (!s) return false;
+      if (modo === 'mes') return mesIso ? s.slice(0, 7) === mesIso : true;
+      if (modo === 'ano') return s.slice(0, 4) === anoIso;
+      if (modo === 'per') return (!ini || s >= ini) && (!fim || s <= fim);
+      return true;
+    }
+
+    var db = JSON.parse(raw);
+    var peds = (db.pedidos || []).filter(function(p) {
+      return p && p.status !== 'Orçamento' && bate(p.data || p.dataPedido || p.criadoEm);
+    });
+    var reps = db.representadas || [];
+    var fmt = function(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); };
+
+    cardRep.querySelectorAll('.linha, div').forEach(function(row) {
+      if (row === cardRep || row.children.length < 2) return;
+      var rTxt = row.innerText || '';
+      var repEncontrada = reps.find(function(r) {
+        var nm = typeof r === 'string' ? r : (r.nome || '');
+        return nm && rTxt.indexOf(nm) !== -1;
+      });
+      if (!repEncontrada) return;
+
+      var nomeRep = typeof repEncontrada === 'string' ? repEncontrada : repEncontrada.nome;
+      var percPadrao = typeof repEncontrada === 'object' ? Number(repEncontrada.comissao || repEncontrada.perc || 0) : 0;
+
+      var pedsRep = peds.filter(function(p) {
+        return String(p.representada || p.fabrica || '').toLowerCase() === nomeRep.toLowerCase();
+      });
+      var totVenda = pedsRep.reduce(function(s, p) { return s + Number(p.valor || p.total || 0); }, 0);
+      var totCom = pedsRep.reduce(function(s, p) {
+        var val = Number(p.valor || p.total || 0);
+        if (p.comissao !== undefined) return s + Number(p.comissao);
+        var pc = p.percComissao !== undefined ? Number(p.percComissao) : percPadrao;
+        return s + (val * (pc / 100));
+      }, 0);
+
+      var valEls = Array.from(row.querySelectorAll('*')).filter(function(el) {
+        return el.children.length === 0 && /^R\$\s*-?[\d.,]+$/.test((el.innerText || '').trim());
+      });
+      if (valEls.length >= 2) {
+        valEls[0].innerText = fmt(totVenda);
+        valEls[1].innerText = fmt(totCom);
+      } else if (valEls.length === 1) {
+        valEls[0].innerText = fmt(totCom);
+      }
+    });
+  }, 500);
+})();
+</script>
 </body>
 </html>
