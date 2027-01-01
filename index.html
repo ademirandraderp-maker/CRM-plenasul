@@ -4461,5 +4461,30 @@
   }, 450);
 })();
 </script>
+<script translate="no">
+(function() {
+  setInterval(function() {
+    var selDesp = Array.from(document.querySelectorAll('select')).find(function(s) {
+      return Array.from(s.options).some(function(o) { return (o.text || '').indexOf('Todo Histórico') !== -1; });
+    });
+    if (!selDesp) return;
+    var cardDesp = selDesp.closest('.card');
+    if (!cardDesp) return;
+
+    var totEl = Array.from(cardDesp.querySelectorAll('*')).find(function(el) {
+      return el.children.length === 0 && /^R\$\s*[\d.,]+$/.test((el.innerText || '').trim()) && el.offsetHeight > 22;
+    });
+    var zerado = totEl && (totEl.innerText || '').trim() === 'R$ 0,00';
+
+    cardDesp.querySelectorAll('div').forEach(function(box) {
+      if (box === cardDesp || box.querySelector('select') || box.contains(totEl)) return;
+      var txt = box.innerText || '';
+      if (/\d+%/.test(txt) && txt.indexOf('R$') !== -1 && !/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/.test(txt)) {
+        box.style.display = zerado ? 'none' : '';
+      }
+    });
+  }, 400);
+})();
+</script>
 </body>
 </html>
