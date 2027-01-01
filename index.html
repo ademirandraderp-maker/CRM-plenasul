@@ -4570,5 +4570,92 @@
   }, 500);
 })();
 </script>
+<script translate="no">
+(function() {
+  setInterval(function() {
+    var lbl = document.querySelector('#crmLblPer');
+    var raw = localStorage.getItem('rep_crm_db');
+    if (!lbl || !raw) return;
+
+    var cardRep = Array.from(document.querySelectorAll('.card')).find(function(c) {
+      return (c.innerText || '').indexOf('Comissões por Representada') !== -1;
+    });
+    if (!cardRep) return;
+
+    var boxLista = document.getElementById('boxRepCustomFix');
+    if (!boxLista) {
+      Array.from(cardRep.children).forEach(function(ch, idx) {
+        if (idx > 0) ch.style.display = 'none';
+      });
+      boxLista = document.createElement('div');
+      boxLista.id = 'boxRepCustomFix';
+      cardRep.appendChild(boxLista);
+    }
+
+    var txt = (lbl.innerText || '').trim();
+    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    var modo = 'mes', mesIso = '', anoIso = '2027';
+    document.querySelectorAll('[data-cm]').forEach(function(b) {
+      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') modo = b.getAttribute('data-cm');
+    });
+    var mMatch = txt.match(/^([A-Za-zçãõéíóúâêô]+)\s+(\d{4})$/);
+    if (mMatch) {
+      var idx = meses.findIndex(function(x) { return x.toLowerCase() === mMatch[1].toLowerCase(); });
+      if (idx >= 0) mesIso = mMatch[2] + '-' + String(idx + 1).padStart(2, '0');
+    }
+    var aMatch = txt.match(/Ano\s+(\d{4})/);
+    if (aMatch) anoIso = aMatch[1];
+    var inpI = document.querySelector('#crmPerRow input:nth-child(1)');
+    var inpF = document.querySelector('#crmPerRow input:nth-child(2)');
+    var ini = inpI ? inpI.value : '', fim = inpF ? inpF.value : '';
+
+    function bate(dStr) {
+      if (modo === 'tudo') return true;
+      var s = String(dStr || '').trim();
+      if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) { var p = s.slice(0, 10).split('/'); s = p[2] + '-' + p[1] + '-' + p[0]; }
+      else { s = s.slice(0, 10); }
+      if (!s) return false;
+      if (modo === 'mes') return mesIso ? s.slice(0, 7) === mesIso : true;
+      if (modo === 'ano') return s.slice(0, 4) === anoIso;
+      if (modo === 'per') return (!ini || s >= ini) && (!fim || s <= fim);
+      return true;
+    }
+
+    var db = JSON.parse(raw);
+    var peds = (db.pedidos || []).filter(function(p) {
+      return p && p.status !== 'Orçamento' && bate(p.data || p.dataPedido || p.criadoEm);
+    });
+    var reps = db.representadas || [];
+    if (!reps.length) reps = ['Metais Perola', '3F Fechaduras', 'Metalúrgica Loth', 'Altrônic'];
+    var fmt = function(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); };
+
+    var html = reps.map(function(r) {
+      var nome = typeof r === 'string' ? r : (r.nome || '');
+      var perc = typeof r === 'object' ? Number(r.comissao || r.perc || 0) : 0;
+      var chaveBusca = nome.toLowerCase().split(' ')[0];
+
+      var doRep = peds.filter(function(p) {
+        var str = JSON.stringify(p).toLowerCase();
+        return str.indexOf(nome.toLowerCase()) !== -1 || (chaveBusca.length >= 2 && str.indexOf(chaveBusca) !== -1);
+      });
+
+      var vend = doRep.reduce(function(s, p) { return s + Number(p.valor || p.total || 0); }, 0);
+      var com = doRep.reduce(function(s, p) {
+        var val = Number(p.valor || p.total || 0);
+        if (p.comissao !== undefined && Number(p.comissao) > 0) return s + Number(p.comissao);
+        var pc = Number(p.percComissao || perc || 0);
+        return s + (val * (pc / 100));
+      }, 0);
+
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #1f2937;"><div><div style="font-weight:700;font-size:15px;color:#fff;">' + nome + '</div><div style="font-size:13px;color:#9ca3af;">' + fmt(vend) + '</div></div><div style="font-weight:800;font-size:16px;color:#10b981;">' + fmt(com) + '</div></div>';
+    }).join('');
+
+    if (boxLista.getAttribute('data-h') !== html) {
+      boxLista.innerHTML = html;
+      boxLista.setAttribute('data-h', html);
+    }
+  }, 450);
+})();
+</script>
 </body>
 </html>
