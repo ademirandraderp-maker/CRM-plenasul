@@ -4236,11 +4236,153 @@
   sincronizarSelectsCategoriasDesp();
 })();
 </script>
+<script translate="no">
+(function() {
+  var hoje = new Date();
+  var modoCrm = 'mes';
+  var mesCrm = hoje.toISOString().slice(0, 7);
+  var anoCrm = String(hoje.getFullYear());
+  var iniCrm = mesCrm + '-01';
+  var fimCrm = hoje.toISOString().slice(0, 10);
+
+  function normData(d) {
+    if (!d) return '';
+    var s = String(d).trim();
+    if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) {
+      var p = s.slice(0, 10).split('/');
+      return p[2] + '-' + p[1] + '-' + p[0];
+    }
+    return s.slice(0, 10);
+  }
+
+  function dataBate(dtRaw) {
+    if (modoCrm === 'tudo') return true;
+    var d = normData(dtRaw);
+    if (!d) return false;
+    if (modoCrm === 'mes') return d.slice(0, 7) === mesCrm;
+    if (modoCrm === 'ano') return d.slice(0, 4) === anoCrm;
+    if (modoCrm === 'per') return (!iniCrm || d >= iniCrm) && (!fimCrm || d <= fimCrm);
+    return true;
+  }
+
+  function tituloFiltro() {
+    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    if (modoCrm === 'mes') {
+      var p = mesCrm.split('-').map(Number);
+      return meses[p[1] - 1] + ' ' + p[0];
+    }
+    if (modoCrm === 'ano') return 'Ano ' + anoCrm;
+    if (modoCrm === 'tudo') return 'Todo Histórico';
+    return iniCrm.split('-').reverse().join('/') + ' até ' + fimCrm.split('-').reverse().join('/');
+  }
+
+  window.crmNavMes = function(delta) {
+    if (modoCrm === 'ano') { anoCrm = String(Number(anoCrm) + delta); }
+    else {
+      modoCrm = 'mes';
+      var p = mesCrm.split('-').map(Number), y = p[0], m = p[1] + delta;
+      if (m < 1) { m = 12; y--; }
+      if (m > 12) { m = 1; y++; }
+      mesCrm = y + '-' + String(m).padStart(2, '0');
+    }
+    aplicarFiltroCrmGlobal();
+  };
+
+  window.crmSetModo = function(m) {
+    modoCrm = m;
+    aplicarFiltroCrmGlobal();
+  };
+  function criarHtmlBarra(id) {
+    return '<div id="' + id + '" style="background:#111827;border:1px solid #1f2937;border-radius:16px;padding:12px;margin:10px 0 14px;text-align:center;">' +
+      '<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">' +
+        '<button data-cm="mes" onclick="crmSetModo(\'mes\')" style="background:#10b981;border:none;color:#052e16;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;">Mês</button>' +
+        '<button data-cm="ano" onclick="crmSetModo(\'ano\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Ano</button>' +
+        '<button data-cm="per" onclick="crmSetModo(\'per\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Período</button>' +
+        '<button data-cm="tudo" onclick="crmSetModo(\'tudo\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Tudo</button>' +
+      '</div>' +
+      '<div class="crm-nav-row" style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:10px;font-size:17px;font-weight:800;color:#fff;">' +
+        '<button onclick="crmNavMes(-1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">‹</button>' +
+        '<span class="crm-lbl-periodo" style="min-width:140px;"></span>' +
+        '<button onclick="crmNavMes(1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">›</button>' +
+      '</div>' +
+      '<div class="crm-per-row" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">' +
+        '<input type="date" class="crm-inp-ini" value="' + iniCrm + '" onchange="crmSetIni(this.value)" style="padding:8px;font-size:13px;margin:0;background:#1f2937;color:#fff;border:1px solid #374151;border-radius:10px;" />' +
+        '<input type="date" class="crm-inp-fim" value="' + fimCrm + '" onchange="crmSetFim(this.value)" style="padding:8px;font-size:13px;margin:0;background:#1f2937;color:#fff;border:1px solid #374151;border-radius:10px;" />' +
+      '</div>' +
+    '</div>';
+  }
+
+  window.crmSetIni = function(v) { iniCrm = v; document.querySelectorAll('.crm-inp-ini').forEach(function(e) { e.value = v; }); aplicarFiltroCrmGlobal(); };
+  window.crmSetFim = function(v) { fimCrm = v; document.querySelectorAll('.crm-inp-fim').forEach(function(e) { e.value = v; }); aplicarFiltroCrmGlobal(); };
+
+  function injetarBarrasCrm() {
+    var alvos = document.querySelectorAll('.tab-content, .tab, section[id], main > div');
+    if (!alvos.length) {
+      var h = document.querySelector('header');
+      if (h && !document.getElementById('crmBarTop')) h.insertAdjacentHTML('afterend', criarHtmlBarra('crmBarTop'));
+      return;
+    }
+    alvos.forEach(function(el, i) {
+      if (el.offsetParent !== null && el.clientHeight > 120 && !el.querySelector('.crm-bar-uni')) {
+        var d = document.createElement('div');
+        d.className = 'crm-bar-uni';
+        d.innerHTML = criarHtmlBarra('crmBar_' + i);
+        el.insertBefore(d, el.firstChild);
+      }
+    });
+  }
+
+  window.aplicarFiltroCrmGlobal = function() {
+    injetarBarrasCrm();
+    document.querySelectorAll('[data-cm]').forEach(function(b) {
+      var at = b.getAttribute('data-cm') === modoCrm;
+      b.style.background = at ? '#10b981' : '#1f2937';
+      b.style.color = at ? '#052e16' : '#9ca3af';
+    });
+    document.querySelectorAll('.crm-nav-row').forEach(function(r) { r.style.display = (modoCrm === 'mes' || modoCrm === 'ano') ? 'flex' : 'none'; });
+    document.querySelectorAll('.crm-per-row').forEach(function(r) { r.style.display = modoCrm === 'per' ? 'grid' : 'none'; });
+    document.querySelectorAll('.crm-lbl-periodo').forEach(function(s) { s.innerText = tituloFiltro(); });
+
+    var raw = localStorage.getItem('rep_crm_db');
+    if (!raw) return;
+    var db = JSON.parse(raw);
+    var fmt = function(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); };
+
+    var peds = (db.pedidos || []).filter(function(p) { return p && p.status !== 'Orçamento' && dataBate(p.data || p.dataPedido || p.criadoEm); });
+    var desps = (db.despesas || []).filter(function(d) { return d && dataBate(d.data || d.criadoEm); });
+    var vsts = (db.visitas || db.agendamentos || []).filter(function(v) { return v && dataBate(v.data || v.dataVisita || v.dia); });
+
+    var totV = peds.reduce(function(s, p) { return s + Number(p.valor || p.total || 0); }, 0);
+    var totC = peds.reduce(function(s, p) { return s + Number(p.comissao || (Number(p.valor || p.total || 0) * (Number(p.percComissao || 0) / 100))); }, 0);
+    var totD = desps.reduce(function(s, d) { return s + Number(d.valor || 0); }, 0);
+
+    document.querySelectorAll('.card').forEach(function(c) {
+      var txt = c.innerText || '';
+      if (txt.indexOf('Total Vendido') !== -1 && txt.indexOf('Saldo Líquido') !== -1) {
+        var vals = c.querySelectorAll('div, strong, h2, h3, span');
+        var kpis = Array.from(vals).filter(function(el) { return /^R\$\s*[\d.,]+$/.test((el.innerText || '').trim()); });
+        if (kpis.length >= 4) {
+          kpis[0].innerText = fmt(totV);
+          kpis[1].innerText = fmt(totC);
+          kpis[2].innerText = fmt(totD);
+          kpis[3].innerText = fmt(totC - totD);
+        }
+      }
+      if (txt.indexOf('Visitas no Mês') !== -1) {
+        var vEl = Array.from(c.querySelectorAll('div, strong, h2, h3, span')).find(function(el) { return /^\d+\s*visitas?$/.test((el.innerText || '').trim()); });
+        if (vEl) vEl.innerText = vsts.length + (vsts.length === 1 ? ' visita' : ' visitas');
+      }
+    });
+
+    document.querySelectorAll('[data-data], .item-pedido, .item-visita, .item-despesa, .linha-lista').forEach(function(item) {
+      var m = (item.innerText || '').match(/(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/);
+      if (m) item.style.display = dataBate(m[1]) ? '' : 'none';
+    });
+  };
+
+  setTimeout(aplicarFiltroCrmGlobal, 800);
+  setInterval(aplicarFiltroCrmGlobal, 1200);
+})();
+</script>
 </body>
 </html>
-
- 
- 
-  
-
-
