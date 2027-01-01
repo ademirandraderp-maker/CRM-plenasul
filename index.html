@@ -4238,54 +4238,99 @@
 </script>
 <script translate="no">
 (function() {
-  var origAplicar = window.aplicarFiltroCrmGlobal;
-  window.aplicarFiltroCrmGlobal = function() {
-    if (origAplicar) origAplicar();
+  var modoCrm = 'mes';
+  var mesCrm = '2027-01';
+  var anoCrm = '2027';
+  var iniCrm = '2027-01-01';
+  var fimCrm = '2027-01-31';
+
+  function normData(d) {
+    var s = String(d || '').trim();
+    if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) {
+      var p = s.slice(0, 10).split('/');
+      return p[2] + '-' + p[1] + '-' + p[0];
+    }
+    return s.slice(0, 10);
+  }
+
+  function okData(dRaw) {
+    if (modoCrm === 'tudo') return true;
+    var s = normData(dRaw);
+    if (!s) return false;
+    if (modoCrm === 'mes') return s.slice(0, 7) === mesCrm;
+    if (modoCrm === 'ano') return s.slice(0, 4) === anoCrm;
+    if (modoCrm === 'per') return (!iniCrm || s >= iniCrm) && (!fimCrm || s <= fimCrm);
+    return true;
+  }
+
+  function tituloFiltro() {
+    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    if (modoCrm === 'mes') {
+      var p = mesCrm.split('-').map(Number);
+      return meses[p[1] - 1] + ' ' + p[0];
+    }
+    if (modoCrm === 'ano') return 'Ano ' + anoCrm;
+    if (modoCrm === 'tudo') return 'Todo Histórico';
+    return iniCrm.split('-').reverse().join('/') + ' a ' + fimCrm.split('-').reverse().join('/');
+  }
+
+  window.crmNav = function(delta) {
+    if (modoCrm === 'ano') { anoCrm = String(Number(anoCrm) + delta); }
+    else {
+      modoCrm = 'mes';
+      var p = mesCrm.split('-').map(Number), y = p[0], m = p[1] + delta;
+      if (m < 1) { m = 12; y--; }
+      if (m > 12) { m = 1; y++; }
+      mesCrm = y + '-' + String(m).padStart(2, '0');
+    }
+    rodarFiltroCrm();
+  };
+
+  window.crmModo = function(m) { modoCrm = m; rodarFiltroCrm(); };
+  window.crmIni = function(v) { iniCrm = v; rodarFiltroCrm(); };
+  window.crmFim = function(v) { fimCrm = v; rodarFiltroCrm(); };
+
+  function garantirBarra() {
+    var header = document.querySelector('header');
+    if (!header || document.getElementById('barraUniversalCrm')) return;
+    var bar = document.createElement('div');
+    bar.id = 'barraUniversalCrm';
+    bar.style.cssText = 'background:#111827;border-bottom:1px solid #1f2937;padding:10px 14px;text-align:center;position:sticky;top:0;z-index:900;';
+    bar.innerHTML =
+      '<div style="display:flex;justify-content:center;gap:6px;">' +
+        '<button data-cm="mes" onclick="crmModo(\'mes\')" style="background:#10b981;border:none;color:#052e16;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;">Mês</button>' +
+        '<button data-cm="ano" onclick="crmModo(\'ano\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Ano</button>' +
+        '<button data-cm="per" onclick="crmModo(\'per\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Período</button>' +
+        '<button data-cm="tudo" onclick="crmModo(\'tudo\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Tudo</button>' +
+      '</div>' +
+      '<div id="crmNavRow" style="display:flex;justify-content:center;align-items:center;gap:18px;margin-top:8px;font-size:17px;font-weight:800;color:#fff;">' +
+        '<button onclick="crmNav(-1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">‹</button>' +
+        '<span id="crmLblPer" style="min-width:145px;">Janeiro 2027</span>' +
+        '<button onclick="crmNav(1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">›</button>' +
+      '</div>' +
+      '<div id="crmPerRow" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;max-width:340px;margin-left:auto;margin-right:auto;">' +
+        '<input type="date" value="' + iniCrm + '" onchange="crmIni(this.value)" style="padding:7px;font-size:13px;margin:0;background:#1f2937;color:#fff;border:1px solid #374151;border-radius:10px;" />' +
+        '<input type="date" value="' + fimCrm + '" onchange="crmFim(this.value)" style="padding:7px;font-size:13px;margin:0;background:#1f2937;color:#fff;border:1px solid #374151;border-radius:10px;" />' +
+      '</div>';
+    header.insertAdjacentElement('afterend', bar);
+  }
+
+  function rodarFiltroCrm() {
+    garantirBarra();
+    document.querySelectorAll('[data-cm]').forEach(function(b) {
+      var at = b.getAttribute('data-cm') === modoCrm;
+      b.style.background = at ? '#10b981' : '#1f2937';
+      b.style.color = at ? '#052e16' : '#9ca3af';
+    });
+    var navR = document.getElementById('crmNavRow');
+    var perR = document.getElementById('crmPerRow');
+    var lbl = document.getElementById('crmLblPer');
+    if (navR) navR.style.display = (modoCrm === 'mes' || modoCrm === 'ano') ? 'flex' : 'none';
+    if (perR) perR.style.display = modoCrm === 'per' ? 'grid' : 'none';
+    if (lbl) lbl.innerText = tituloFiltro();
 
     var mesInp = document.querySelector('input[type="month"]');
-    if (mesInp && mesInp.parentElement) {
-      mesInp.style.display = 'none';
-    }
-
-    var lbl = document.querySelector('.crm-lbl-periodo');
-    var txtAtual = lbl ? lbl.innerText.trim() : '';
-    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    var mMatch = txtAtual.match(/^([A-Za-zçãõéíóúâêô]+)\s+(\d{4})$/);
-    var mesIso = '';
-    if (mMatch) {
-      var idx = meses.findIndex(function(x) { return x.toLowerCase() === mMatch[1].toLowerCase(); });
-      if (idx >= 0) mesIso = mMatch[2] + '-' + String(idx + 1).padStart(2, '0');
-    }
-
-    if (mesInp && mesIso && mesInp.value !== mesIso) {
-      mesInp.value = mesIso;
-      mesInp.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
-    var modo = 'mes';
-    document.querySelectorAll('[data-cm]').forEach(function(b) {
-      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') {
-        modo = b.getAttribute('data-cm');
-      }
-    });
-    var inpI = document.querySelector('.crm-inp-ini'), inpF = document.querySelector('.crm-inp-fim');
-    var ini = inpI ? inpI.value : '', fim = inpF ? inpF.value : '';
-    var anoMatch = txtAtual.match(/Ano\s+(\d{4})/);
-    var anoIso = anoMatch ? anoMatch[1] : '2027';
-
-    function okData(dRaw) {
-      if (modo === 'tudo') return true;
-      var s = String(dRaw || '').trim();
-      if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) {
-        var p = s.slice(0, 10).split('/');
-        s = p[2] + '-' + p[1] + '-' + p[0];
-      } else { s = s.slice(0, 10); }
-      if (!s) return false;
-      if (modo === 'mes') return mesIso ? s.slice(0, 7) === mesIso : true;
-      if (modo === 'ano') return s.slice(0, 4) === anoIso;
-      if (modo === 'per') return (!ini || s >= ini) && (!fim || s <= fim);
-      return true;
-    }
+    if (mesInp) mesInp.style.display = 'none';
 
     var raw = localStorage.getItem('rep_crm_db');
     var db = raw ? JSON.parse(raw) : {};
@@ -4323,7 +4368,7 @@
     });
 
     document.querySelectorAll('.card *').forEach(function(el) {
-      if (el.children.length > 0 || el.closest('.crm-bar-uni')) return;
+      if (el.children.length > 0 || el.closest('#barraUniversalCrm')) return;
       var txt = (el.innerText || '').trim();
       var m = txt.match(/(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/);
       if (!m) return;
@@ -4335,8 +4380,10 @@
         cardItem.style.display = okData(m[1]) ? '' : 'none';
       }
     });
-  };
-  setInterval(window.aplicarFiltroCrmGlobal, 350);
+  }
+
+  setTimeout(rodarFiltroCrm, 400);
+  setInterval(rodarFiltroCrm, 400);
 })();
 </script>
 </body>
