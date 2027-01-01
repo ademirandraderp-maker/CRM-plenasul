@@ -4386,5 +4386,80 @@
   setInterval(rodarFiltroCrm, 400);
 })();
 </script>
+<script translate="no">
+(function() {
+  setInterval(function() {
+    var lbl = document.querySelector('#crmLblPer');
+    if (!lbl) return;
+    var txt = (lbl.innerText || '').trim();
+    var selDesp = Array.from(document.querySelectorAll('select')).find(function(s) {
+      return Array.from(s.options).some(function(o) { return (o.text || '').indexOf('Todo Histórico') !== -1; });
+    });
+    if (!selDesp) return;
+
+    var optTudo = Array.from(selDesp.options).find(function(o) { return (o.text || '').indexOf('Todo Histórico') !== -1; });
+    if (optTudo && selDesp.value !== optTudo.value) {
+      selDesp.value = optTudo.value;
+      selDesp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    selDesp.style.display = 'none';
+
+    var cardDesp = selDesp.closest('.card');
+    if (!cardDesp) return;
+
+    var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    var modo = 'mes', mesIso = '', anoIso = '2027';
+    document.querySelectorAll('[data-cm]').forEach(function(b) {
+      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') modo = b.getAttribute('data-cm');
+    });
+    var mMatch = txt.match(/^([A-Za-zçãõéíóúâêô]+)\s+(\d{4})$/);
+    if (mMatch) {
+      var idx = meses.findIndex(function(x) { return x.toLowerCase() === mMatch[1].toLowerCase(); });
+      if (idx >= 0) mesIso = mMatch[2] + '-' + String(idx + 1).padStart(2, '0');
+    }
+    var aMatch = txt.match(/Ano\s+(\d{4})/);
+    if (aMatch) anoIso = aMatch[1];
+    var inpI = document.querySelector('#crmPerRow input:nth-child(1)');
+    var inpF = document.querySelector('#crmPerRow input:nth-child(2)');
+    var ini = inpI ? inpI.value : '', fim = inpF ? inpF.value : '';
+
+    function bate(dStr) {
+      if (modo === 'tudo') return true;
+      var s = String(dStr || '').trim();
+      if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) { var p = s.slice(0, 10).split('/'); s = p[2] + '-' + p[1] + '-' + p[0]; }
+      else { s = s.slice(0, 10); }
+      if (!s) return false;
+      if (modo === 'mes') return mesIso ? s.slice(0, 7) === mesIso : true;
+      if (modo === 'ano') return s.slice(0, 4) === anoIso;
+      if (modo === 'per') return (!ini || s >= ini) && (!fim || s <= fim);
+      return true;
+    }
+
+    var soma = 0;
+    cardDesp.querySelectorAll('*').forEach(function(el) {
+      if (el.children.length > 0) return;
+      var m = (el.innerText || '').match(/(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/);
+      if (!m) return;
+      var row = el.parentElement;
+      while (row && row.parentElement && row.parentElement !== cardDesp && !row.querySelector('button')) {
+        row = row.parentElement;
+      }
+      if (row && row !== cardDesp) {
+        var ok = bate(m[1]);
+        row.style.display = ok ? '' : 'none';
+        if (ok) {
+          var vM = (row.innerText || '').match(/R\$\s*([\d.,]+)/);
+          if (vM) soma += parseFloat(vM[1].replace(/\./g, '').replace(',', '.')) || 0;
+        }
+      }
+    });
+
+    var totEl = Array.from(cardDesp.querySelectorAll('*')).find(function(el) {
+      return el.children.length === 0 && /^R\$\s*[\d.,]+$/.test((el.innerText || '').trim()) && el.offsetHeight > 22;
+    });
+    if (totEl) totEl.innerText = 'R$ ' + soma.toFixed(2).replace('.', ',');
+  }, 450);
+})();
+</script>
 </body>
 </html>
