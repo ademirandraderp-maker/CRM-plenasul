@@ -5217,5 +5217,117 @@
   setInterval(window.desenharCardsComCheck, 1200);
 })();
 </script>
+<script translate="no">
+(function() {
+  // 1. Devolve o botão do Radar antigo (📍) com todas as suas categorias editáveis e alertas de 45/60/90 dias
+  var fabAntigo = document.getElementById('radar-fab');
+  if (fabAntigo) {
+    fabAntigo.style.display = 'flex';
+    fabAntigo.style.bottom = '22px';
+    fabAntigo.style.right = '12px';
+  }
+
+  // 2. Corrige a busca automática IA para sempre pesquisar lojas reais na cidade sem depender do mapa aberto
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    var raioKm = Math.round(parseInt(document.getElementById('selRaioGps').value || '5000') / 1000);
+    var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+    if (!cfg.key) {
+      alert('⚠️ Cole sua chave gratuita do Gemini na aba "🏭 Fábricas & IA" antes de pesquisar.');
+      return;
+    }
+
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Identificando sua cidade pelo GPS...</div>';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var proto = 'https:' + '//';
+
+      fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon)
+        .then(function(r) { return r.json(); })
+        .catch(function() { return {}; })
+        .then(function(geo) {
+          var addr = (geo && geo.address) || {};
+          var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+          var estado = addr.state || 'PR';
+
+          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini buscando lojas de materiais, ferragens, elétrica e hidráulica em <b>' + cidade + '</b> (' + raioKm + ' km)...</div>';
+
+          var prompt = 'Você é um consultor de representação comercial no Brasil.\n' +
+            'Estou na cidade de ' + cidade + ' - ' + estado + ' (raio de ' + raioKm + ' km).\n' +
+            'Minhas fábricas e produtos: ' + JSON.stringify(cfg.fabs) + '.\n\n' +
+            'Liste de 12 a 18 lojas, depósitos, ferragens, distribuidoras, chaveiros, serralherias ou empresas de elétrica/hidráulica/automação REAIS que existem em ' + cidade + ' - ' + estado + '.\n' +
+            'Responda SOMENTE com um array JSON puro (sem texto antes ou depois, sem markdown) neste formato:\n' +
+            '[{"nome":"Nome Real da Loja","end":"Rua e Bairro, ' + cidade + '","motivo":"Qual fábrica indicar e por quê"}]';
+
+          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
+
+          fetch(urlG, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.3 }
+            })
+          })
+          .then(function(r) { return r.json(); })
+          .then(function(gRes) {
+            if (gRes && gRes.error) {
+              box.innerHTML = '<div style="padding:14px;color:#fca5a5;">❌ Erro da API Gemini: ' + gRes.error.message + '</div>';
+              return;
+            }
+            var cand = gRes && gRes.candidates ? gRes.candidates[0] : null;
+            var parts = cand && cand.content && cand.content.parts ? cand.content.parts : [];
+            var txt = parts.map(function(p) { return p.text || ''; }).join('\n');
+            var ini = txt.indexOf('[');
+            var fim = txt.lastIndexOf(']');
+            var arr = (ini !== -1 && fim !== -1) ? JSON.parse(txt.slice(ini, fim + 1)) : [];
+
+            var db = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
+            var clientesBase = db.clientes || [];
+            var cidNorm = cidade.toLowerCase().trim();
+
+            var carteira = clientesBase.filter(function(c) {
+              return c && c.nome && ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase().indexOf(cidNorm) !== -1;
+            }).map(function(c) {
+              return { nome: c.nome, end: [c.endereco, c.cidade].filter(Boolean).join(', '), cidade: c.cidade || cidade, motivo: '⭐ Cliente da sua carteira', naCarteira: true, visitado: false, selRota: false };
+            });
+
+            var novas = arr.map(function(it) {
+              var nm = (it.nome || '').trim();
+              var jaTem = clientesBase.some(function(c) {
+                var cn = (c.nome || '').toLowerCase().trim();
+                return cn && (cn.indexOf(nm.toLowerCase()) !== -1 || nm.toLowerCase().indexOf(cn) !== -1);
+              });
+              return {
+                nome: nm,
+                end: it.end || (cidade + ' - ' + estado),
+                cidade: cidade,
+                motivo: '🤖 ' + (it.motivo || 'Compatível com seu mix'),
+                naCarteira: jaTem,
+                visitado: false,
+                selRota: false
+              };
+            }).filter(function(x) { return x.nome.length > 2 && !x.naCarteira; });
+
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(novas.concat(carteira)));
+            if (window.setModoProsp) window.setModoProsp('novas');
+            if (window.desenharCardsComCheck) window.desenharCardsComCheck();
+          })
+          .catch(function(e) {
+            box.innerHTML = '<div style="padding:14px;color:#fca5a5;">❌ Falha na conexão com a IA: ' + (e.message || 'verifique sua internet') + '</div>';
+          });
+        });
+    }, function(err) {
+      box.innerHTML = '<div style="padding:14px;color:#fca5a5;">⚠️ Ative o GPS do celular (' + (err.message || '') + ').</div>';
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  };
+})();
+</script>
+  
 </body>
 </html>
