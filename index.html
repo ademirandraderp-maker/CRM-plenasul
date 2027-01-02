@@ -5647,129 +5647,161 @@
         var lat = pos.coords.latitude, lon = pos.coords.longitude;
         var proto = 'https:' + '//';
 
-        box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🔎 Escaneando estabelecimentos num raio de <b>' + raioKm + ' km</b>...</div>';
+        box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🔎 Buscando lojas e empresas reais num raio de <b>' + raioKm + ' km</b>...</div>';
 
-        var q = '[out:json][timeout:20];(' +
+        var qOverpass = '[out:json][timeout:20];(' +
           'node["name"](around:' + raioMetros + ',' + lat + ',' + lon + ');' +
           'way["name"](around:' + raioMetros + ',' + lat + ',' + lon + ');' +
         ');out center 250;';
 
-        Promise.all([
-          fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon).then(function(r) { return r.json(); }).catch(function() { return {}; }),
-          fetch(proto + 'overpass-api.' + 'de/api/interpreter', { method: 'POST', body: q }).then(function(r) { return r.json(); }).catch(function() { return { elements: new Array() }; })
-        ]).then(function(resAll) {
-          var addr = (resAll[0] && resAll[0].address) || {};
-          var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
-          var estado = addr.state || 'PR';
-          var els = (resAll[1] && Array.isArray(resAll[1].elements)) ? resAll[1].elements : new Array();
-
-          var db = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
-          var clientesBase = Array.isArray(db.clientes) ? db.clientes : new Array();
-
-          var carteira = clientesBase.filter(function(c) {
-            return c && c.nome && ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase().indexOf(cidade.toLowerCase()) !== -1;
-          }).map(function(c) {
-            return { nome: c.nome, end: [c.endereco, c.cidade].filter(Boolean).join(', '), cidade: c.cidade || cidade, lat: c.lat || null, lon: c.lng || null, motivo: '⭐ Cliente da sua carteira', naCarteira: true, visitado: false, selRota: false };
-          });
-
-          function finalizarSemTrocarAba(novas) {
-            var total = novas.concat(carteira);
-            localStorage.setItem('crm_prosp_cache', JSON.stringify(total));
-            window.desenharCardsComCheck();
-            if (!novas.length) {
-              box.innerHTML = '<div style="padding:14px;text-align:center;color:#fbbf24;">Nenhuma loja nova encontrada neste raio. Tente aumentar para <b>10 km</b> ou confira sua chave Gemini na aba <b>🏭 Fábricas & IA</b>.</div>';
-            }
-          }
-
-          if (!cfg.key) {
-            var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|fast_food|bar|pub|gym|mobile_phone|computer|convenience/i;
-            var alvo = /constru|ferrag|hidraul|eletric|chaveir|metal|acabament|tintas|madeir|serralh|automac|industria|comercial|casa do|deposito|material|hardware|doityourself|building|locksmith|plumbing|electrical/i;
-            var loc = new Array();
-            els.forEach(function(e) {
-              var tags = e.tags || {};
-              var nome = (tags.name || '').trim();
-              var tipo = (tags.shop || tags.craft || tags.office || '').toLowerCase();
-              var eLat = e.lat || (e.center && e.center.lat);
-              var eLon = e.lon || (e.center && e.center.lon);
-              if (!nome || !eLat || !eLon || ignorar.test(tipo) || !alvo.test(nome + ' ' + tipo)) return;
-              var d = window.distKmExata(lat, lon, eLat, eLon);
-              if (d <= raioKm) {
-                loc.push({ nome: nome, end: [tags['addr:street'], tags['addr:housenumber'], cidade].filter(Boolean).join(', '), cidade: cidade, lat: eLat, lon: eLon, dist: d.toFixed(1), motivo: 'Segmento compatível (' + tipo + ')', naCarteira: false, visitado: false, selRota: false });
-              }
-            });
-            finalizarSemTrocarAba(loc);
-            return;
-          }
-
-          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini pesquisando lojas reais em <b>' + cidade + '</b> (' + raioKm + ' km)...</div>';
-
-          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
-          var promptBusca = 'Use a Pesquisa Google e liste de 10 a 15 lojas, depósitos, ferragens, chaveiros, serralherias ou empresas de material elétrico/hidráulico/construção REAIS que existem em ' + cidade + ' - ' + estado + ' (raio de ' + raioKm + ' km de ' + lat.toFixed(4) + ',' + lon.toFixed(4) + ').\n' +
-            'Minhas fábricas: ' + JSON.stringify(cfg.fabs) + '.\n' +
-            'Para cada loja real encontrada, informe o nome exato do Google Maps, o endereço completo com rua e bairro, e qual fábrica indicar.\n' +
-            'Responda APENAS com um array JSON puro (sem markdown): [{"nome":"Nome Exato no Google Maps","end":"Rua, Número - Bairro, ' + cidade + '","motivo":"Qual fábrica indicar e por quê"}]';
-
-          fetch(urlG, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptBusca }] }],
-              tools: [{ googleSearch: {} }]
-            })
-          })
+        fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon)
           .then(function(r) { return r.json(); })
-          .then(function(gRes) {
-            if (gRes && gRes.error) {
-              box.innerHTML = '<div style="padding:14px;color:#fca5a5;">❌ Erro Gemini: ' + gRes.error.message + '</div>';
-              return;
-            }
-            var cand = (gRes && Array.isArray(gRes.candidates)) ? gRes.candidates[0] : null;
-            var parts = (cand && cand.content && Array.isArray(cand.content.parts)) ? cand.content.parts : new Array();
-            var txt = parts.map(function(p) { return p.text || ''; }).join('\n');
-            var ini = txt.indexOf('[');
-            var fim = txt.lastIndexOf(']');
-            var arr = (ini !== -1 && fim !== -1) ? JSON.parse(txt.slice(ini, fim + 1)) : new Array();
+          .catch(function() { return {}; })
+          .then(function(geoRev) {
+            var addr = (geoRev && geoRev.address) || {};
+            var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+            var estado = addr.state || 'PR';
 
-            box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📍 Validando endereços e distâncias no mapa...</div>';
+            var termosBusca = new Array(
+              'material de construcao ' + cidade,
+              'ferragens ' + cidade,
+              'material eletrico ' + cidade,
+              'hidraulica ' + cidade,
+              'chaveiro ' + cidade,
+              'serralheria ' + cidade
+            );
 
-            var promessasGeo = arr.map(function(it) {
-              var nm = (it.nome || '').trim();
-              var endTxt = (it.end || cidade + ' - ' + estado).trim();
-              var qNom = encodeURIComponent(endTxt + ', Brasil');
-              return fetch(proto + 'nominatim.openstreetmap.' + 'org/search?format=json&limit=1&q=' + qNom)
-                .then(function(r) { return r.json(); })
-                .then(function(geoArr) {
-                  var g = (Array.isArray(geoArr) && geoArr[0]) ? geoArr[0] : null;
-                  var eLat = g ? parseFloat(g.lat) : null;
-                  var eLon = g ? parseFloat(g.lon) : null;
-                  var d = (eLat && eLon) ? window.distKmExata(lat, lon, eLat, eLon) : null;
-                  return { nome: nm, end: endTxt, cidade: cidade, lat: eLat, lon: eLon, dist: d !== null ? d.toFixed(1) : '', distNum: d, motivo: '🤖 ' + (it.motivo || 'Compatível com seu mix') };
-                })
-                .catch(function() {
-                  return { nome: nm, end: endTxt, cidade: cidade, lat: null, lon: null, dist: '', distNum: null, motivo: '🤖 ' + (it.motivo || 'Compatível com seu mix') };
-                });
+            var promessasNom = termosBusca.map(function(termo) {
+              var u = proto + 'nominatim.openstreetmap.' + 'org/search?format=json&addressdetails=1&limit=15&q=' + encodeURIComponent(termo + ', ' + estado + ', Brasil');
+              return fetch(u).then(function(r) { return r.json(); }).catch(function() { return new Array(); });
             });
 
-            Promise.all(promessasGeo).then(function(validados) {
-              var novas = validados.filter(function(it) {
-                if (!it.nome || it.nome.length < 3) return false;
-                if (it.distNum !== null && it.distNum > raioKm + 2) return false;
+            var promessaOver = fetch(proto + 'overpass-api.' + 'de/api/interpreter', { method: 'POST', body: qOverpass })
+              .then(function(r) { return r.json(); })
+              .catch(function() { return { elements: new Array() }; });
+
+            Promise.all((new Array(promessaOver)).concat(promessasNom)).then(function(resultados) {
+              var overData = resultados[0];
+              var nomListas = resultados.slice(1);
+
+              var db = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
+              var clientesBase = Array.isArray(db.clientes) ? db.clientes : new Array();
+
+              var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|fast_food|bar|pub|gym|mobile_phone|computer|convenience/i;
+              var vistos = {}, candidatos = new Array();
+
+              function adicionarCandidato(nome, tipo, end, eLat, eLon) {
+                var nm = (nome || '').trim();
+                if (!nm || nm.length < 3 || !eLat || !eLon) return;
+                var chave = nm.toLowerCase();
+                if (vistos[chave] || ignorar.test(tipo)) return;
+
+                var dist = window.distKmExata(lat, lon, eLat, eLon);
+                if (dist > raioKm) return;
+
+                vistos[chave] = true;
                 var jaTem = clientesBase.some(function(c) {
                   var cn = (c.nome || '').toLowerCase().trim();
-                  return cn && (cn.indexOf(it.nome.toLowerCase()) !== -1 || it.nome.toLowerCase().indexOf(cn) !== -1);
+                  return cn && (cn.indexOf(chave) !== -1 || chave.indexOf(cn) !== -1);
                 });
-                it.naCarteira = jaTem;
-                it.visitado = false;
-                it.selRota = false;
-                return !jaTem;
+
+                candidatos.push({
+                  nome: nm, tipo: tipo || 'comércio', end: end || cidade,
+                  cidade: cidade, lat: eLat, lon: eLon, dist: dist.toFixed(1),
+                  naCarteira: jaTem, visitado: false, selRota: false, motivo: ''
+                });
+              }
+
+              var els = (overData && Array.isArray(overData.elements)) ? overData.elements : new Array();
+              els.forEach(function(e) {
+                var tags = e.tags || {};
+                if (tags.place || tags.boundary || tags.landuse || tags.highway || tags.waterway || tags.leisure) return;
+                var eLat = e.lat || (e.center && e.center.lat);
+                var eLon = e.lon || (e.center && e.center.lon);
+                var end = (new Array(tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb'], tags['addr:city'] || cidade)).filter(Boolean).join(', ');
+                adicionarCandidato(tags.name, tags.shop || tags.craft || tags.office || tags.building || 'comércio', end, eLat, eLon);
               });
-              finalizarSemTrocarAba(novas);
+               nomListas.forEach(function(arr) {
+                if (!Array.isArray(arr)) return;
+                arr.forEach(function(item) {
+                  var nomeLimpo = (item.name || (item.display_name || '').split(',')[0]).trim();
+                  var endLimpo = (item.display_name || '').split(',').slice(1, 4).join(',').trim();
+                  adicionarCandidato(nomeLimpo, item.type || item.class || 'loja', endLimpo, parseFloat(item.lat), parseFloat(item.lon));
+                });
+              });
+
+              candidatos.sort(function(a, b) { return parseFloat(a.dist) - parseFloat(b.dist); });
+
+              var carteira = clientesBase.filter(function(c) {
+                return c && c.nome && ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase().indexOf(cidade.toLowerCase()) !== -1;
+              }).map(function(c) {
+                return { nome: c.nome, end: (new Array(c.endereco, c.cidade)).filter(Boolean).join(', '), cidade: c.cidade || cidade, lat: c.lat || null, lon: c.lng || null, motivo: '⭐ Cliente da sua carteira', naCarteira: true, visitado: false, selRota: false };
+              });
+
+              function finalizarSemTrocarAba(novas) {
+                localStorage.setItem('crm_prosp_cache', JSON.stringify(novas.concat(carteira)));
+                window.desenharCardsComCheck();
+                if (!novas.length) {
+                  box.innerHTML = '<div style="padding:14px;text-align:center;color:#fbbf24;">Nenhuma loja nova encontrada neste raio de <b>' + raioKm + ' km</b>. Tente mudar o raio acima para <b>10 km</b> ou <b>15 km</b>.</div>';
+                }
+              }
+
+              var alvoLocal = /constru|ferrag|hidraul|eletric|chaveir|metal|acabament|tintas|madeir|serralh|automac|industria|comercial|casa do|deposito|material|hardware|doityourself|building|locksmith|plumbing|electrical/i;
+              var filtradosLocal = candidatos.filter(function(c) { return !c.naCarteira && alvoLocal.test(c.nome + ' ' + c.tipo); }).map(function(c) {
+                c.motivo = 'Segmento compatível (' + c.tipo + ')';
+                return c;
+              });
+
+              if (!cfg.key || !candidatos.length) {
+                finalizarSemTrocarAba(filtradosLocal);
+                return;
+              }
+
+              box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini filtrando ' + candidatos.length + ' lojas reais de ' + cidade + '...</div>';
+
+              var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
+              var listaTxt = candidatos.slice(0, 80).map(function(c, i) {
+                return i + '|' + c.nome + '|' + c.tipo + '|' + c.end;
+              }).join('\n');
+
+              var prompt = 'Represento estas fábricas: ' + JSON.stringify(cfg.fabs) + '.\n' +
+                'Analise esta lista de empresas REAIS (indice|nome|tipo|endereco) e selecione APENAS lojas que compram materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, elétrica, chaveiros, serralherias ou automação industrial.\n' +
+                'Retorne APENAS um array JSON puro: [{"i":0,"motivo":"Qual fábrica (Perola, 3F, Loth ou Altrônic) indicar"}]\n\n' + listaTxt;
+
+              fetch(urlG, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: (new Array({ parts: (new Array({ text: prompt })) })),
+                  generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+                })
+              })
+              .then(function(r) { return r.json(); })
+              .then(function(gRes) {
+                if (gRes && gRes.error) {
+                  finalizarSemTrocarAba(filtradosLocal);
+                  return;
+                }
+                var cand = (gRes && Array.isArray(gRes.candidates)) ? gRes.candidates[0] : null;
+                var parts = (cand && cand.content && Array.isArray(cand.content.parts)) ? cand.content.parts : new Array();
+                var txt = parts.map(function(p) { return p.text || ''; }).join('\n');
+                var ini = txt.indexOf('[');
+                var fim = txt.lastIndexOf(']');
+                var arr = (ini !== -1 && fim !== -1) ? JSON.parse(txt.slice(ini, fim + 1)) : new Array();
+
+                var novasIA = arr.map(function(s) {
+                  var it = candidatos[s.i];
+                  if (it) it.motivo = '🤖 ' + (s.motivo || 'Compatível com seu mix');
+                  return it;
+                }).filter(function(x) { return x && !x.naCarteira; });
+
+                finalizarSemTrocarAba(novasIA.length ? novasIA : filtradosLocal);
+              })
+              .catch(function() {
+                finalizarSemTrocarAba(filtradosLocal);
+              });
             });
-          })
-          .catch(function(e) {
-            box.innerHTML = '<div style="padding:14px;color:#fca5a5;">❌ Falha na pesquisa: ' + (e.message || 'verifique a conexão') + '</div>';
           });
-        });
       }, function(err) {
         box.innerHTML = '<div style="padding:14px;color:#fca5a5;">⚠️ Ative o GPS do celular (' + (err.message || '') + ').</div>';
       }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
@@ -5781,4 +5813,4 @@
 </script>
 </body>
 </html>
-
+ 
