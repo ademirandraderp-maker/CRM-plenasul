@@ -5328,6 +5328,136 @@
   };
 })();
 </script>
+<script translate="no">
+(function() {
+  // 1. Corrige o link de Maps e Waze de cada loja para abrir o destino direto sem misturar vários pinos
+  var desenharOrig = window.desenharCardsComCheck;
+  window.desenharCardsComCheck = function() {
+    var box = document.getElementById('resProspGps');
+    if (!box) return;
+    var lista = JSON.parse(localStorage.getItem('crm_prosp_cache') || '[]');
+    var modo = 'novas';
+    document.querySelectorAll('[data-pm]').forEach(function(b) {
+      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') modo = b.getAttribute('data-pm');
+    });
+
+    // Atualiza apenas o contador da barra sem destruir o botão se o usuário já clicou
+    var painelRota = document.getElementById('painelRotaOtimizada');
+    var selCount = lista.filter(function(x) { return x.selRota; }).length;
+    if (painelRota) {
+      if (selCount > 0) {
+        painelRota.style.display = 'block';
+        var lblRota = document.getElementById('lblQtdRota');
+        if (!lblRota) {
+          painelRota.innerHTML =
+            '<div id="lblQtdRota" style="font-size:12px;color:#10b981;font-weight:800;margin-bottom:6px;">🛣️ ' + selCount + ' selecionada(s) para rota:</div>' +
+            '<button type="button" id="btnGerarRotaAgora" onclick="executarRotaOtimizadaAgora()" style="width:100%;padding:10px;border:none;border-radius:10px;background:#10b981;color:#052e16;font-weight:800;font-size:13px;cursor:pointer;">🚀 Gerar Melhor Rota (Maps & Waze)</button>' +
+            '<div id="listaParadasOrdenadas" style="margin-top:8px;"></div>';
+        } else {
+          lblRota.innerText = '🛣️ ' + selCount + ' selecionada(s) para rota:';
+        }
+      } else {
+        painelRota.style.display = 'none';
+      }
+    }
+
+    if (!lista.length) return;
+    var filtrada = lista.filter(function(item) {
+      if (modo === 'novas') return !item.naCarteira;
+      if (modo === 'carteira') return item.naCarteira;
+      return true;
+    });
+    if (!filtrada.length) {
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#9ca3af;">Nenhum item neste filtro.</div>';
+      return;
+    }
+
+    var proto = 'https:' + '//';
+    var mapsDir = proto + 'www.google.' + 'com/maps/dir/?api=1&travelmode=driving&destination=';
+    var wazeBase = proto + 'waze.' + 'com/ul?';
+
+    var novoHtml = filtrada.map(function(item) {
+      var idxReal = lista.indexOf(item);
+      var destinoTexto = encodeURIComponent(item.nome + (item.end ? ', ' + item.end : ''));
+      var urlMaps = item.lat ? (mapsDir + item.lat + ',' + item.lon) : (mapsDir + destinoTexto);
+      var urlWaze = item.lat ? (wazeBase + 'll=' + item.lat + ',' + item.lon + '&navigate=yes') : (wazeBase + 'q=' + destinoTexto + '&navigate=yes');
+      var badge = item.naCarteira
+        ? '<span style="background:rgba(56,189,248,.18);color:#38bdf8;font-size:11px;padding:2px 7px;border-radius:6px;font-weight:700;">⭐ Na Carteira</span>'
+        : '<span style="background:rgba(16,185,129,.18);color:#10b981;font-size:11px;padding:2px 7px;border-radius:6px;font-weight:700;">🆕 Potencial Novo</span>';
+      var btnCad = item.naCarteira ? '' : '<button type="button" onclick="cadastrarProspCrm(' + idxReal + ')" style="padding:6px 9px;border:none;border-radius:8px;background:#8b5cf6;color:#fff;font-weight:700;font-size:12px;">➕ Cadastrar</button>';
+
+      return '<div style="background:#1f2937;border:1px solid ' + (item.selRota ? '#10b981' : '#374151') + ';border-radius:14px;padding:12px;margin-bottom:10px;opacity:' + (item.visitado ? '0.6' : '1') + ';">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#fff;font-weight:700;"><input type="checkbox" ' + (item.selRota ? 'checked' : '') + ' onchange="toggleSelRota(' + idxReal + ')" style="width:18px;height:18px;margin:0;" /> Incluir na Rota</label>' +
+          '<div>' + badge + ' <span style="font-size:11px;color:#9ca3af;">' + (item.dist ? item.dist + ' km' : '') + '</span></div>' +
+        '</div>' +
+        '<div style="font-weight:800;font-size:15px;color:#fff;">' + (item.visitado ? '✅ ' : '') + item.nome + '</div>' +
+        (item.end ? '<div style="font-size:12px;color:#9ca3af;margin-top:2px;">📍 ' + item.end + '</div>' : '') +
+        (item.motivo ? '<div style="font-size:12px;color:#34d399;margin-top:4px;background:rgba(16,185,129,.08);padding:5px 8px;border-radius:8px;">' + item.motivo + '</div>' : '') +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">' +
+          '<a href="' + urlMaps + '" target="_blank" style="text-decoration:none;padding:6px 9px;border-radius:8px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;font-weight:700;font-size:12px;">🗺️ Maps</a>' +
+          '<a href="' + urlWaze + '" target="_blank" style="text-decoration:none;padding:6px 9px;border-radius:8px;background:#0f172a;border:1px solid #22d3ee;color:#22d3ee;font-weight:700;font-size:12px;">🚗 Waze</a>' +
+          '<button type="button" onclick="marcarProspVisitado(' + idxReal + ')" style="padding:6px 9px;border:1px solid #10b981;border-radius:8px;background:transparent;color:#10b981;font-weight:700;font-size:12px;">' + (item.visitado ? 'Desmarcar' : '✓ Visitado') + '</button>' +
+          btnCad +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    if (box.getAttribute('data-hash') !== novoHtml) {
+      box.innerHTML = novoHtml;
+      box.setAttribute('data-hash', novoHtml);
+    }
+  };
+
+  // 2. Função direta para o botão "Gerar Melhor Rota" funcionar imediatamente no APK
+  window.executarRotaOtimizadaAgora = function() {
+    var lista = JSON.parse(localStorage.getItem('crm_prosp_cache') || '[]');
+    var escolhidas = lista.filter(function(x) { return x.selRota; });
+    var divOrd = document.getElementById('listaParadasOrdenadas');
+    if (!escolhidas.length || !divOrd) return;
+
+    divOrd.innerHTML = '<div style="font-size:12px;color:#38bdf8;padding:6px 0;">⏳ Montando rota com ' + escolhidas.length + ' parada(s)...</div>';
+
+    function exibirLinksRota(ord) {
+      var proto = 'https:' + '//';
+      var dest = ord[ord.length - 1];
+      var ways = ord.slice(0, -1).map(function(p) {
+        return p.lat ? (p.lat + ',' + p.lon) : encodeURIComponent(p.nome + (p.end ? ', ' + p.end : ''));
+      }).join('|');
+      var destStr = dest.lat ? (dest.lat + ',' + dest.lon) : encodeURIComponent(dest.nome + (dest.end ? ', ' + dest.end : ''));
+      var urlMapsAll = proto + 'www.google.' + 'com/maps/dir/?api=1&travelmode=driving&destination=' + destStr + (ways ? '&waypoints=' + ways : '');
+
+      divOrd.innerHTML =
+        '<a href="' + urlMapsAll + '" target="_blank" style="display:block;text-align:center;text-decoration:none;padding:10px;border-radius:8px;background:#1e293b;border:1px solid #38bdf8;color:#38bdf8;font-weight:800;font-size:13px;margin-bottom:8px;">🗺️ Abrir Rota Completa no Maps (' + ord.length + ' paradas)</a>' +
+        ord.map(function(p, i) {
+          var qW = encodeURIComponent(p.nome + (p.end ? ', ' + p.end : ''));
+          var uW = p.lat ? (proto + 'waze.' + 'com/ul?ll=' + p.lat + ',' + p.lon + '&navigate=yes') : (proto + 'waze.' + 'com/ul?q=' + qW + '&navigate=yes');
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #1e293b;font-size:12px;color:#fff;"><span><b>' + (i + 1) + 'º</b> ' + p.nome + '</span><a href="' + uW + '" target="_blank" style="text-decoration:none;color:#22d3ee;font-weight:700;">🚗 Ir Waze ›</a></div>';
+        }).join('');
+    }
+
+    if (!navigator.geolocation) return exibirLinksRota(escolhidas);
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var curLat = pos.coords.latitude, curLon = pos.coords.longitude;
+      var pend = escolhidas.slice(), ord = [];
+      while (pend.length) {
+        var mIdx = 0, mDist = 999999;
+        pend.forEach(function(it, i) {
+          var d = it.lat ? Math.hypot((it.lat - curLat) * 111, (it.lon - curLon) * 98) : 99999;
+          if (d < mDist) { mDist = d; mIdx = i; }
+        });
+        var px = pend.splice(mIdx, 1)[0];
+        ord.push(px);
+        if (px.lat) { curLat = px.lat; curLon = px.lon; }
+      }
+      exibirLinksRota(ord);
+    }, function() {
+      exibirLinksRota(escolhidas);
+    }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 });
+  };
+})();
+</script>
   
 </body>
 </html>
