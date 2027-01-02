@@ -5970,5 +5970,47 @@
   setInterval(window.rodarTudoRestaurado, 600);
 })();
 </script>
+<script translate="no">
+(function() {
+  var ultimoEstadoFiltro = '';
+
+  function sincronizarOriginaisDoApp() {
+    var lbl = document.getElementById('crmLblPer');
+    var textoPeriodo = lbl ? lbl.innerText : '';
+    var btnAtivo = document.querySelector('[data-cm][style*="16, 185, 129"], [data-cm][style*="#10b981"]');
+    var modoAtivo = btnAtivo ? btnAtivo.getAttribute('data-cm') : 'mes';
+    var estadoAtual = modoAtivo + '|' + textoPeriodo;
+
+    // Sincroniza o input de mês oculto do resumo original caso alguma função original leia ele
+    var inpMesOrig = document.getElementById('filtroMesResumo');
+    if (inpMesOrig && modoAtivo === 'mes' && textoPeriodo) {
+      var mesesMap = {
+        'Janeiro': '01', 'Fevereiro': '02', 'Março': '03', 'Abril': '04',
+        'Maio': '05', 'Junho': '06', 'Julho': '07', 'Agosto': '08',
+        'Setembro': '09', 'Outubro': '10', 'Novembro': '11', 'Dezembro': '12'
+      };
+      var partes = textoPeriodo.split(' ');
+      if (partes.length === 2 && mesesMap[partes[0]]) {
+        var valMes = partes[1] + '-' + mesesMap[partes[0]];
+        if (inpMesOrig.value !== valMes) {
+          inpMesOrig.value = valMes;
+        }
+      }
+    }
+
+    // Executa as funções originais do app sempre que trocar o mês ou abrir o resumo
+    if (estadoAtual !== ultimoEstadoFiltro) {
+      ultimoEstadoFiltro = estadoAtual;
+      if (typeof window.atualizarComissoesPlena === 'function') window.atualizarComissoesPlena();
+      if (typeof window.renderResumo === 'function') window.renderResumo();
+      if (typeof window.atualizarDashboard === 'function') window.atualizarDashboard();
+    }
+  }
+
+  sincronizarOriginaisDoApp();
+  setInterval(sincronizarOriginaisDoApp, 500);
+})();
+</script>
+  
 </body>
 </html>
