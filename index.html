@@ -5258,5 +5258,102 @@
   };
 })();
 </script>
+<script translate="no">
+(function() {
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    if (!navigator.geolocation) return alert('GPS não disponível.');
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Identificando sua cidade pelo GPS e pesquisando lojas reais...</div>';
+    var raioKm = Math.round(parseInt(document.getElementById('selRaioGps').value || '5000') / 1000);
+    var proto = 'https:' + '//';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var raw = localStorage.getItem('rep_crm_db');
+      var db = raw ? JSON.parse(raw) : {};
+      var clientesBase = db.clientes || [];
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon)
+        .then(function(r) { return r.json(); })
+        .catch(function() { return {}; })
+        .then(function(geo) {
+          var addr = (geo && geo.address) || {};
+          var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+          var estado = addr.state || 'PR';
+
+          if (!cfg.key) {
+            box.innerHTML = '<div style="padding:14px;text-align:center;color:#fbbf24;">⚠️ Cole sua chave gratuita do Gemini na aba <b>🏭 Fábricas & IA</b> para pesquisar lojas reais na web!</div>';
+            return;
+          }
+
+          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini pesquisando no Google lojas reais em <b>' + cidade + '</b> (raio ' + raioKm + ' km) compatíveis com suas fábricas...</div>';
+
+          var prompt = 'Você é um especialista em prospecção comercial no Brasil. Estou agora na cidade de ' + cidade + ' - ' + estado + ' (coordenadas ' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ', raio de ' + raioKm + ' km).\n' +
+            'Represento estas fábricas e linhas de produtos:\n' + JSON.stringify(cfg.fabs) + '\n\n' +
+            'Use a Pesquisa Google para encontrar de 10 a 15 EMPRESAS E LOJAS REAIS que existam em ' + cidade + ' (e entorno imediato de até ' + raioKm + ' km) que realmente vendam ou instalem materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, materiais elétricos, automação industrial, painéis elétricos, chaveiros ou serralherias.\n' +
+            'PROIBIDO incluir nomes de bairros, condomínios, igrejas, assistências de celular ou empresas fictícias. Traga apenas empresas reais com nome comercial e rua/bairro.\n' +
+            'Retorne APENAS um array JSON puro (sem markdown, sem texto antes ou depois) neste formato exato:\n' +
+            '[{"nome":"Nome Real da Loja","end":"Rua e Bairro, ' + cidade + '","motivo":"Qual fábrica minha (Perola, 3F, Loth ou Altrônic) indicar e o que essa loja vende"}]';
+
+          var baseG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/';
+          var payload = JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ googleSearch: {} }]
+          });
+
+          fetch(baseG + 'gemini-2.5-flash:generateContent?key=' + encodeURIComponent(cfg.key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload
+          })
+          .then(function(r) {
+            if (!r.ok) return fetch(baseG + 'gemini-3.8-flash:generateContent?key=' + encodeURIComponent(cfg.key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload }).then(function(r2) { return r2.json(); });
+            return r.json();
+          })
+          .then(function(gRes) {
+            var parts = (gRes && gRes.candidates && gRes.candidates[0] && gRes.candidates[0].content && gRes.candidates[0].content.parts) || [];
+            var txt = parts.map(function(p) { return p.text || ''; }).join('\n');
+            var mJson = txt.replace(/```json/gi, '').replace(/```/g, '').trim().match(/\[[\s\S]*\]/);
+
+            if (!mJson) {
+              box.innerHTML = '<div style="padding:14px;text-align:center;color:#fca5a5;">A busca não retornou empresas no formato esperado. Toque em <b>Nova Busca GPS</b> novamente.</div>';
+              return;
+            }
+
+            var achadas = JSON.parse(mJson[0]);
+            var listaFinal = achadas.map(function(it) {
+              var nm = (it.nome || '').trim();
+              var jaTem = clientesBase.some(function(c) {
+                var cn = (c.nome || '').toLowerCase().trim();
+                return cn && (cn.indexOf(nm.toLowerCase()) !== -1 || nm.toLowerCase().indexOf(cn) !== -1);
+              });
+              return {
+                nome: nm,
+                end: it.end || cidade + ' - ' + estado,
+                cidade: cidade,
+                motivo: '🤖 ' + (it.motivo || 'Compatível com seu mix'),
+                naCarteira: jaTem,
+                visitado: false,
+                selRota: false
+              };
+            }).filter(function(x) { return x.nome.length > 2; });
+
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(listaFinal));
+            if (window.setModoProsp) window.setModoProsp('novas');
+          })
+          .catch(function() {
+            box.innerHTML = '<div style="padding:14px;text-align:center;color:#fca5a5;">Erro de conexão com a IA. Tente novamente em alguns segundos.</div>';
+          });
+        });
+    }, function() {
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#fca5a5;">Ative o GPS do celular para identificar sua cidade.</div>';
+    }, { enableHighAccuracy: true, timeout: 9000 });
+  };
+})();
+</script>
 </body>
 </html>
