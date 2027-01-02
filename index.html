@@ -5851,21 +5851,23 @@
   }
 
   window.crmNav = function(delta) {
-    if (modoCrm === 'ano') { anoCrm = String(Number(anoCrm) + delta); }
-    else {
+    if (modoCrm === 'ano') {
+      anoCrm = String(Number(anoCrm) + delta);
+    } else {
       modoCrm = 'mes';
-      var p = mesCrm.split('-').map(Number), y = p[0], m = p[1] + delta;
+      var p = mesCrm.split('-').map(Number);
+      var y = p[0];
+      var m = p[1] + delta;
       if (m < 1) { m = 12; y--; }
       if (m > 12) { m = 1; y++; }
       mesCrm = y + '-' + String(m).padStart(2, '0');
     }
-    rodarTudoRestaurado();
+    window.rodarTudoRestaurado();
   };
 
-  window.crmModo = function(m) { modoCrm = m; rodarTudoRestaurado(); };
-  window.crmIni = function(v) { iniCrm = v; rodarTudoRestaurado(); };
-  window.crmFim = function(v) { fimCrm = v; rodarTudoRestaurado(); };
-
+  window.crmModo = function(m) { modoCrm = m; window.rodarTudoRestaurado(); };
+  window.crmIni = function(v) { iniCrm = v; window.rodarTudoRestaurado(); };
+  window.crmFim = function(v) { fimCrm = v; window.rodarTudoRestaurado(); };
   function garantirBarra() {
     var header = document.querySelector('header');
     if (!header || document.getElementById('barraUniversalCrm')) return;
@@ -5874,15 +5876,15 @@
     bar.style.cssText = 'background:#111827;border-bottom:1px solid #1f2937;padding:10px 14px;text-align:center;position:sticky;top:0;z-index:900;';
     bar.innerHTML =
       '<div style="display:flex;justify-content:center;gap:6px;">' +
-        '<button data-cm="mes" onclick="crmModo(\'mes\')" style="background:#10b981;border:none;color:#052e16;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;">Mês</button>' +
-        '<button data-cm="ano" onclick="crmModo(\'ano\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Ano</button>' +
-        '<button data-cm="per" onclick="crmModo(\'per\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Período</button>' +
-        '<button data-cm="tudo" onclick="crmModo(\'tudo\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Tudo</button>' +
+        '<button type="button" data-cm="mes" onclick="crmModo(\'mes\')" style="background:#10b981;border:none;color:#052e16;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;">Mês</button>' +
+        '<button type="button" data-cm="ano" onclick="crmModo(\'ano\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Ano</button>' +
+        '<button type="button" data-cm="per" onclick="crmModo(\'per\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Período</button>' +
+        '<button type="button" data-cm="tudo" onclick="crmModo(\'tudo\')" style="background:#1f2937;border:none;color:#9ca3af;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;">Tudo</button>' +
       '</div>' +
       '<div id="crmNavRow" style="display:flex;justify-content:center;align-items:center;gap:18px;margin-top:8px;font-size:17px;font-weight:800;color:#fff;">' +
-        '<button onclick="crmNav(-1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">‹</button>' +
+        '<button type="button" onclick="crmNav(-1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">‹</button>' +
         '<span id="crmLblPer" style="min-width:145px;">' + tituloFiltro() + '</span>' +
-        '<button onclick="crmNav(1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">›</button>' +
+        '<button type="button" onclick="crmNav(1)" style="background:#1f2937;border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px;">›</button>' +
       '</div>' +
       '<div id="crmPerRow" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;max-width:340px;margin-left:auto;margin-right:auto;">' +
         '<input type="date" value="' + iniCrm + '" onchange="crmIni(this.value)" style="padding:7px;font-size:13px;margin:0;background:#1f2937;color:#fff;border:1px solid #374151;border-radius:10px;" />' +
@@ -5890,37 +5892,8 @@
       '</div>';
     header.insertAdjacentElement('afterend', bar);
   }
-   function atualizarBadgeRadarRestaurado(db) {
-    var badge = document.getElementById('radar-badge');
-    if (!badge) return;
-    var hoje = new Date();
-    hoje.setHours(12, 0, 0, 0);
-    var mapa = {};
-    (db.clientes || new Array()).forEach(function(c) {
-      if (c && c.nome) mapa[c.nome.toLowerCase().trim()] = c.ultimaVisita || null;
-    });
-    (db.visitas || new Array()).forEach(function(v) {
-      if (v && v.cliente && v.data) {
-        var k = v.cliente.toLowerCase().trim();
-        if (!mapa[k] || v.data > mapa[k]) mapa[k] = v.data;
-      }
-    });
-    (db.pedidos || new Array()).forEach(function(p) {
-      if (p && p.cliente && p.data) {
-        var k = p.cliente.toLowerCase().trim();
-        if (!mapa[k] || p.data > mapa[k]) mapa[k] = p.data;
-      }
-    });
-    var inativos = Object.keys(mapa).filter(function(k) {
-      if (!mapa[k]) return true;
-      var dt = new Date(mapa[k] + 'T12:00:00');
-      return Math.floor((hoje - dt) / 86400000) >= 45;
-    }).length;
-    badge.innerText = inativos;
-    badge.style.display = inativos > 0 ? 'inline-block' : 'none';
-  }
 
-  function rodarTudoRestaurado() {
+  window.rodarTudoRestaurado = function() {
     garantirBarra();
     document.querySelectorAll('[data-cm]').forEach(function(b) {
       var at = b.getAttribute('data-cm') === modoCrm;
@@ -5939,8 +5912,6 @@
 
     var raw = localStorage.getItem('rep_crm_db');
     var db = raw ? JSON.parse(raw) : {};
-    atualizarBadgeRadarRestaurado(db);
-
     var peds = (db.pedidos || new Array()).filter(function(p) { return p && p.status !== 'Orçamento' && okData(p.data || p.dataPedido || p.criadoEm); });
     var desps = (db.despesas || new Array()).filter(function(d) { return d && okData(d.data || d.criadoEm); });
     var vsts = (db.visitas || db.agendamentos || new Array()).filter(function(v) { return v && okData(v.data || v.dataVisita || v.dia); });
@@ -5964,15 +5935,10 @@
       var reps = (typeof window.getRepresentadasPlena === 'function')
         ? window.getRepresentadasPlena()
         : (db.representadas || new Array('Metais Perola', '3F Fechaduras', 'Metalúrgica Loth', 'Altrônic'));
-
-      var htmlRep = reps.map(function(r) {
+      boxLista.innerHTML = reps.map(function(r) {
         var nome = typeof r === 'string' ? r : (r.nome || '');
         var perc = typeof r === 'object' ? Number(r.comissao || r.perc || 0) : 0;
-        var chaveBusca = nome.toLowerCase().split(' ')[0];
-        var doRep = peds.filter(function(p) {
-          var str = JSON.stringify(p).toLowerCase();
-          return str.indexOf(nome.toLowerCase()) !== -1 || (chaveBusca.length >= 2 && str.indexOf(chaveBusca) !== -1);
-        });
+        var doRep = peds.filter(function(p) { return JSON.stringify(p).toLowerCase().indexOf(nome.toLowerCase()) !== -1; });
         var vend = doRep.reduce(function(s, p) { return s + Number(p.valor || p.total || 0); }, 0);
         var com = doRep.reduce(function(s, p) {
           var val = Number(p.valor || p.total || 0);
@@ -5980,11 +5946,6 @@
         }, 0);
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #1f2937;"><div><div style="font-weight:700;font-size:15px;color:#fff;">' + nome + '</div><div style="font-size:13px;color:#9ca3af;">' + fmt(vend) + '</div></div><div style="font-weight:800;font-size:16px;color:#10b981;">' + fmt(com) + '</div></div>';
       }).join('');
-
-      if (boxLista.getAttribute('data-h') !== htmlRep) {
-        boxLista.innerHTML = htmlRep;
-        boxLista.setAttribute('data-h', htmlRep);
-      }
     }
 
     var selDesp = document.getElementById('selPeriodoDespCat');
@@ -5997,19 +5958,17 @@
     }
 
     document.querySelectorAll('#listaPedidos .list-item, #listaDespesas .list-item, #listaVisitas .list-item').forEach(function(row) {
-      var m = (row.innerText || '').match(/(\d{2}\/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})/);
+      var m = (row.innerText || '').match(/(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/);
       if (m) row.style.display = okData(m[1]) ? '' : 'none';
     });
 
     var elTotDesp = document.getElementById('totalGeralDespCat');
     if (elTotDesp) elTotDesp.innerText = fmt(totD);
-  }
+  };
 
-  rodarTudoRestaurado();
-  setInterval(rodarTudoRestaurado, 500);
+  window.rodarTudoRestaurado();
+  setInterval(window.rodarTudoRestaurado, 600);
 })();
 </script>
- 
 </body>
 </html>
- 
