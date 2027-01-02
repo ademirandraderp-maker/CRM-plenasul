@@ -5458,6 +5458,310 @@
   };
 })();
 </script>
-  
+ <script translate="no">
+(function() {
+  for (var i = 1; i < 9999; i++) {
+    try { clearInterval(i); } catch (e) {}
+  }
+
+  var fabAntigo = document.getElementById('radar-fab');
+  if (fabAntigo) {
+    fabAntigo.style.display = 'flex';
+    fabAntigo.style.bottom = '22px';
+    fabAntigo.style.right = '12px';
+  }
+
+  window.distKmExata = function(lat1, lon1, lat2, lon2) {
+    var R = 6371;
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  window.toggleSelRota = function(idx) {
+    var lista = JSON.parse(localStorage.getItem('crm_prosp_cache') || 'null') || new Array();
+    if (!lista[idx]) return;
+    lista[idx].selRota = !lista[idx].selRota;
+    localStorage.setItem('crm_prosp_cache', JSON.stringify(lista));
+    window.desenharCardsComCheck();
+  };
+
+  window.setModoProsp = function(m) {
+    document.querySelectorAll('[data-pm]').forEach(function(b) {
+      var at = b.getAttribute('data-pm') === m;
+      b.style.background = at ? '#10b981' : '#1f2937';
+      b.style.color = at ? '#052e16' : '#9ca3af';
+    });
+    window.desenharCardsComCheck();
+  };
+   window.desenharCardsComCheck = function() {
+    var box = document.getElementById('resProspGps');
+    var painelRota = document.getElementById('painelRotaOtimizada');
+    if (!box) return;
+
+    var lista = JSON.parse(localStorage.getItem('crm_prosp_cache') || 'null') || new Array();
+    var modo = 'novas';
+    document.querySelectorAll('[data-pm]').forEach(function(b) {
+      if (b.style.background.indexOf('16, 185, 129') !== -1 || b.style.background === '#10b981') {
+        modo = b.getAttribute('data-pm');
+      }
+    });
+
+    var selCount = lista.filter(function(x) { return x.selRota; }).length;
+    if (painelRota) {
+      if (selCount > 0) {
+        painelRota.style.display = 'block';
+        painelRota.innerHTML =
+          '<div style="font-size:12px;color:#10b981;font-weight:800;margin-bottom:6px;">🛣️ ' + selCount + ' selecionada(s) para rota:</div>' +
+          '<button type="button" onclick="window.gerarRotaMultiplaAgora()" style="width:100%;padding:11px;border:none;border-radius:10px;background:#10b981;color:#052e16;font-weight:800;font-size:13px;cursor:pointer;">🚀 Gerar Melhor Rota (Maps & Waze)</button>' +
+          '<div id="listaParadasOrdenadas" style="margin-top:8px;"></div>';
+      } else {
+        painelRota.style.display = 'none';
+      }
+    }
+
+    if (!lista.length) return;
+    var filtrada = lista.filter(function(item) {
+      if (modo === 'novas') return !item.naCarteira;
+      if (modo === 'carteira') return item.naCarteira;
+      return true;
+    });
+
+    if (!filtrada.length) {
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#9ca3af;">Nenhum item neste filtro.</div>';
+      return;
+    }
+
+    var proto = 'https:' + '//';
+    var mapsDir = proto + 'www.google.' + 'com/maps/dir/?api=1&travelmode=driving&destination=';
+    var wazeBase = proto + 'waze.' + 'com/ul?';
+
+    box.innerHTML = filtrada.map(function(item) {
+      var idxReal = lista.indexOf(item);
+      var destParam = (item.lat && item.lon) ? (item.lat + ',' + item.lon) : encodeURIComponent(item.nome + (item.end ? ', ' + item.end : ''));
+      var urlMaps = mapsDir + destParam;
+      var urlWaze = (item.lat && item.lon) ? (wazeBase + 'll=' + item.lat + ',' + item.lon + '&navigate=yes') : (wazeBase + 'q=' + destParam + '&navigate=yes');
+
+      var badge = item.naCarteira
+        ? '<span style="background:rgba(56,189,248,.18);color:#38bdf8;font-size:11px;padding:2px 7px;border-radius:6px;font-weight:700;">⭐ Na Carteira</span>'
+        : '<span style="background:rgba(16,185,129,.18);color:#10b981;font-size:11px;padding:2px 7px;border-radius:6px;font-weight:700;">🆕 Potencial Novo</span>';
+      var btnCad = item.naCarteira ? '' : '<button type="button" onclick="cadastrarProspCrm(' + idxReal + ')" style="padding:6px 9px;border:none;border-radius:8px;background:#8b5cf6;color:#fff;font-weight:700;font-size:12px;">➕ Cadastrar</button>';
+
+      return '<div style="background:#1f2937;border:1px solid ' + (item.selRota ? '#10b981' : '#374151') + ';border-radius:14px;padding:12px;margin-bottom:10px;opacity:' + (item.visitado ? '0.6' : '1') + ';">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#fff;font-weight:700;"><input type="checkbox" ' + (item.selRota ? 'checked' : '') + ' onchange="toggleSelRota(' + idxReal + ')" style="width:18px;height:18px;margin:0;" /> Incluir na Rota</label>' +
+          '<div>' + badge + ' <span style="font-size:11px;color:#fbbf24;font-weight:700;">' + (item.dist ? item.dist + ' km' : '') + '</span></div>' +
+        '</div>' +
+        '<div style="font-weight:800;font-size:15px;color:#fff;">' + (item.visitado ? '✅ ' : '') + item.nome + '</div>' +
+        (item.end ? '<div style="font-size:12px;color:#9ca3af;margin-top:2px;">📍 ' + item.end + '</div>' : '') +
+        (item.motivo ? '<div style="font-size:12px;color:#34d399;margin-top:4px;background:rgba(16,185,129,.08);padding:5px 8px;border-radius:8px;">' + item.motivo + '</div>' : '') +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">' +
+          '<a href="' + urlMaps + '" target="_blank" style="text-decoration:none;padding:6px 9px;border-radius:8px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;font-weight:700;font-size:12px;">🗺️ Rota Maps</a>' +
+          '<a href="' + urlWaze + '" target="_blank" style="text-decoration:none;padding:6px 9px;border-radius:8px;background:#0f172a;border:1px solid #22d3ee;color:#22d3ee;font-weight:700;font-size:12px;">🚗 Rota Waze</a>' +
+          '<button type="button" onclick="marcarProspVisitado(' + idxReal + ')" style="padding:6px 9px;border:1px solid #10b981;border-radius:8px;background:transparent;color:#10b981;font-weight:700;font-size:12px;">' + (item.visitado ? 'Desmarcar' : '✓ Visitado') + '</button>' +
+          btnCad +
+        '</div>' +
+      '</div>';
+    }).join('');
+  };
+
+  window.gerarRotaMultiplaAgora = function() {
+    var lista = JSON.parse(localStorage.getItem('crm_prosp_cache') || 'null') || new Array();
+    var escolhidas = lista.filter(function(x) { return x.selRota; });
+    var divOrd = document.getElementById('listaParadasOrdenadas');
+    if (!escolhidas.length || !divOrd) return;
+
+    divOrd.innerHTML = '<div style="font-size:12px;color:#38bdf8;padding:4px 0;">⏳ Calculando melhor ordem...</div>';
+
+    function renderizarParadas(ord) {
+      var proto = 'https:' + '//';
+      var dest = ord[ord.length - 1];
+      var ways = ord.slice(0, -1).map(function(p) {
+        return (p.lat && p.lon) ? (p.lat + ',' + p.lon) : encodeURIComponent(p.nome + (p.end ? ', ' + p.end : ''));
+      }).join('|');
+      var destStr = (dest.lat && dest.lon) ? (dest.lat + ',' + dest.lon) : encodeURIComponent(dest.nome + (dest.end ? ', ' + dest.end : ''));
+      var urlMapsAll = proto + 'www.google.' + 'com/maps/dir/?api=1&travelmode=driving&destination=' + destStr + (ways ? '&waypoints=' + ways : '');
+
+      divOrd.innerHTML =
+        '<a href="' + urlMapsAll + '" target="_blank" style="display:block;text-align:center;text-decoration:none;padding:10px;border-radius:8px;background:#1e293b;border:1px solid #38bdf8;color:#38bdf8;font-weight:800;font-size:13px;margin-bottom:8px;">🗺️ Abrir Rota Completa no Maps (' + ord.length + ' paradas)</a>' +
+        ord.map(function(p, i) {
+          var qW = encodeURIComponent(p.nome + (p.end ? ', ' + p.end : ''));
+          var uW = (p.lat && p.lon) ? (proto + 'waze.' + 'com/ul?ll=' + p.lat + ',' + p.lon + '&navigate=yes') : (proto + 'waze.' + 'com/ul?q=' + qW + '&navigate=yes');
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #1e293b;font-size:12px;color:#fff;"><span><b>' + (i + 1) + 'º</b> ' + p.nome + '</span><a href="' + uW + '" target="_blank" style="text-decoration:none;color:#22d3ee;font-weight:700;">🚗 Ir Waze ›</a></div>';
+        }).join('');
+    }
+
+    if (!navigator.geolocation) return renderizarParadas(escolhidas);
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var curLat = pos.coords.latitude, curLon = pos.coords.longitude;
+      var pend = escolhidas.slice(), ord = new Array();
+      while (pend.length) {
+        var mIdx = 0, mDist = 999999;
+        pend.forEach(function(it, i) {
+          var d = (it.lat && it.lon) ? window.distKmExata(curLat, curLon, it.lat, it.lon) : 99999;
+          if (d < mDist) { mDist = d; mIdx = i; }
+        });
+        var px = pend.splice(mIdx, 1)[0];
+        ord.push(px);
+        if (px.lat && px.lon) { curLat = px.lat; curLon = px.lon; }
+      }
+      renderizarParadas(ord);
+    }, function() {
+      renderizarParadas(escolhidas);
+    }, { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 });
+  };
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (btnExec) {
+    btnExec.onclick = function() {
+      var box = document.getElementById('resProspGps');
+      var raioMetros = parseInt(document.getElementById('selRaioGps').value || '5000');
+      var raioKm = raioMetros / 1000;
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Obtendo sua localização exata...</div>';
+
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        var lat = pos.coords.latitude, lon = pos.coords.longitude;
+        var proto = 'https:' + '//';
+
+        box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🔎 Escaneando estabelecimentos reais num raio de <b>' + raioKm + ' km</b>...</div>';
+
+        var q = '[out:json][timeout:25];(' +
+          'node["name"](around:' + raioMetros + ',' + lat + ',' + lon + ');' +
+          'way["name"](around:' + raioMetros + ',' + lat + ',' + lon + ');' +
+        ');out center 300;';
+
+        Promise.all([
+          fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon).then(function(r) { return r.json(); }).catch(function() { return {}; }),
+          fetch(proto + 'overpass-api.' + 'de/api/interpreter', { method: 'POST', body: q }).then(function(r) { return r.json(); }).catch(function() { return { elements: new Array() }; })
+        ]).then(function(resAll) {
+          var addr = (resAll[0] && resAll[0].address) || {};
+          var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+          var els = (resAll[1] && Array.isArray(resAll[1].elements)) ? resAll[1].elements : new Array();
+
+          var db = JSON.parse(localStorage.getItem('rep_crm_db') || '{}');
+          var clientesBase = Array.isArray(db.clientes) ? db.clientes : new Array();
+
+          var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|fast_food|bar|pub|gym|mobile_phone|computer|convenience/i;
+          var vistos = {}, candidatos = new Array();
+
+          els.forEach(function(e) {
+            var tags = e.tags || {};
+            if (tags.place || tags.boundary || tags.landuse || tags.highway || tags.waterway || tags.leisure) return;
+            var nome = (tags.name || '').trim();
+            var tipo = (tags.shop || tags.craft || tags.office || tags.industrial || tags.building || '').toLowerCase();
+            if (!nome || nome.length < 3 || vistos[nome.toLowerCase()] || ignorar.test(tipo)) return;
+
+            var eLat = e.lat || (e.center && e.center.lat);
+            var eLon = e.lon || (e.center && e.center.lon);
+            if (!eLat || !eLon) return;
+
+            var dist = window.distKmExata(lat, lon, eLat, eLon);
+            if (dist > raioKm) return;
+
+            vistos[nome.toLowerCase()] = true;
+            var end = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb'], tags['addr:city'] || cidade].filter(Boolean).join(', ');
+            var jaTem = clientesBase.some(function(c) {
+              var cn = (c.nome || '').toLowerCase().trim();
+              return cn && (cn.indexOf(nome.toLowerCase()) !== -1 || nome.toLowerCase().indexOf(cn) !== -1);
+            });
+
+            candidatos.push({
+              nome: nome,
+              tipo: tipo || 'comércio',
+              end: end,
+              cidade: cidade,
+              lat: eLat,
+              lon: eLon,
+              dist: dist.toFixed(1),
+              naCarteira: jaTem,
+              visitado: false,
+              selRota: false,
+              motivo: ''
+            });
+          });
+
+          candidatos.sort(function(a, b) { return parseFloat(a.dist) - parseFloat(b.dist); });
+
+          var carteira = clientesBase.filter(function(c) {
+            return c && c.nome && ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase().indexOf(cidade.toLowerCase()) !== -1;
+          }).map(function(c) {
+            return { nome: c.nome, end: [c.endereco, c.cidade].filter(Boolean).join(', '), cidade: c.cidade || cidade, lat: c.lat || null, lon: c.lng || null, motivo: '⭐ Cliente da sua carteira', naCarteira: true, visitado: false, selRota: false };
+          });
+
+          function finalizarComLista(novas) {
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(novas.concat(carteira)));
+            window.setModoProsp(novas.length ? 'novas' : 'carteira');
+          }
+
+          if (!candidatos.length) {
+            finalizarComLista(new Array());
+            return;
+          }
+
+          if (!cfg.key) {
+            var alvo = /constru|ferrag|hidraul|eletric|chaveir|metal|acabament|tintas|madeir|serralh|automac|industria|comercial|casa do|deposito|material|hardware|doityourself|building|locksmith|plumbing|electrical/i;
+            var loc = candidatos.filter(function(c) { return !c.naCarteira && alvo.test(c.nome + ' ' + c.tipo); }).map(function(c) {
+              c.motivo = 'Segmento compatível (' + c.tipo + ')';
+              return c;
+            });
+            finalizarComLista(loc);
+            return;
+          }
+
+          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini avaliando ' + candidatos.length + ' lojas reais num raio de ' + raioKm + ' km...</div>';
+
+          var listaTxt = candidatos.slice(0, 100).map(function(c, i) {
+            return i + '|' + c.nome + '|' + c.tipo + '|' + c.end;
+          }).join('\n');
+
+          var prompt = 'Represento estas fábricas: ' + JSON.stringify(cfg.fabs) + '.\n' +
+            'Analise esta lista de estabelecimentos REAIS mapeados num raio de ' + raioKm + ' km (formato: indice|nome|tipo|endereco) e selecione APENAS lojas de materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, elétrica, chaveiros, serralherias, construtoras ou automação industrial.\n' +
+            'Retorne APENAS um array JSON puro: [{"i":0,"motivo":"Qual fábrica (Perola, 3F, Loth ou Altrônic) indicar"}]\n\n' + listaTxt;
+
+          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
+
+          fetch(urlG, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+            })
+          })
+          .then(function(r) { return r.json(); })
+          .then(function(gRes) {
+            var cand = (gRes && Array.isArray(gRes.candidates)) ? gRes.candidates[0] : null;
+            var parts = (cand && cand.content && Array.isArray(cand.content.parts)) ? cand.content.parts : new Array();
+            var txt = parts.map(function(p) { return p.text || ''; }).join('\n');
+            var ini = txt.indexOf('[');
+            var fim = txt.lastIndexOf(']');
+            var arr = (ini !== -1 && fim !== -1) ? JSON.parse(txt.slice(ini, fim + 1)) : new Array();
+
+            var novas = arr.map(function(s) {
+              var it = candidatos[s.i];
+              if (it) it.motivo = '🤖 ' + (s.motivo || 'Compatível com seu mix');
+              return it;
+            }).filter(function(x) { return x && !x.naCarteira; });
+
+            finalizarComLista(novas);
+          })
+          .catch(function() {
+            finalizarComLista(new Array());
+          });
+        });
+      }, function(err) {
+        box.innerHTML = '<div style="padding:14px;color:#fca5a5;">⚠️ Ative o GPS do celular (' + (err.message || '') + ').</div>';
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    };
+  }
+
+  window.desenharCardsComCheck();
+})();
+</script>
 </body>
 </html>
