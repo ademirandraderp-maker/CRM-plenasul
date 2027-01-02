@@ -6048,5 +6048,153 @@
   };
 })();
 </script>
+<script translate="no">
+(function() {
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  function carregarCarteira(cidadeAtual) {
+    var raw = localStorage.getItem('rep_crm_db');
+    var db = raw ? JSON.parse(raw) : {};
+    var clientes = db.clientes || [];
+    var cidNorm = (cidadeAtual || '').toLowerCase().trim();
+    return clientes.filter(function(c) {
+      if (!c || !c.nome) return false;
+      if (!cidNorm) return true;
+      var txt = ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase();
+      return txt.indexOf(cidNorm) !== -1;
+    }).slice(0, 60).map(function(c) {
+      return {
+        nome: c.nome,
+        end: [c.endereco, c.cidade].filter(Boolean).join(', '),
+        cidade: c.cidade || cidadeAtual,
+        motivo: '⭐ Cliente da sua carteira' + (c.ramo ? ' (' + c.ramo + ')' : ''),
+        naCarteira: true,
+        visitado: false,
+        selRota: false
+      };
+    });
+  }
+
+  function filtroLocalAmplo(lista) {
+    var lixo = /cell|celular|smartphone|informatica|notebook|game|barbearia|salao|padaria|acougue|farmacia|roupa|calcado|restaurante|lanchonete|pizzaria|pet|clinica|odonto|igreja|escola|supermercado|condominio|conjunto|residencial|loteamento|bairro|vila |jardim |parque /i;
+    var alvo = /constru|ferrag|hidraul|eletric|chaveir|metal|acabament|tintas|madeir|serralh|automac|industria|comercial|casa do|deposito|material|hardware|doityourself|building|locksmith|plumbing|electrical/i;
+    return lista.filter(function(c) {
+      var txt = (c.nome + ' ' + c.tipo).toLowerCase();
+      return !lixo.test(txt) && alvo.test(txt);
+    }).map(function(c) {
+      c.motivo = 'Segmento compatível (' + c.tipo + ') — filtro local';
+      return c;
+    });
+  }
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    if (!navigator.geolocation) return alert('GPS não disponível.');
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Escaneando comércios na região via GPS...</div>';
+    var raio = parseInt(document.getElementById('selRaioGps').value || '5000');
+    var proto = 'https:' + '//';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var raw = localStorage.getItem('rep_crm_db');
+      var db = raw ? JSON.parse(raw) : {};
+      var clientesBase = db.clientes || [];
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      var q = '[out:json][timeout:20];(' +
+        'node["shop"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'way["shop"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'node["craft"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'way["craft"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'node["office"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'way["building"="commercial"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+        'way["building"="retail"]["name"](around:' + raio + ',' + lat + ',' + lon + ');' +
+      ');out center 250;';
+
+      Promise.all([
+        fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon).then(function(r) { return r.json(); }).catch(function() { return {}; }),
+        fetch(proto + 'overpass-api.' + 'de/api/interpreter', { method: 'POST', body: q }).then(function(r) { return r.json(); }).catch(function() { return { elements: [] }; })
+      ]).then(function(resAll) {
+        var addr = (resAll[0] && resAll[0].address) || {};
+        var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+        var listaCarteira = carregarCarteira(cidade);
+        var els = (resAll[1] && resAll[1].elements) || [];
+
+        var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|fast_food|bar|pub|gym|mobile_phone|computer/i;
+        var vistos = {}, candidatos = [];
+
+        els.forEach(function(e) {
+          var tags = e.tags || {};
+          if (tags.place || tags.boundary || tags.landuse || tags.highway || tags.amenity) return;
+          var nome = (tags.name || '').trim();
+          var tipo = (tags.shop || tags.craft || tags.office || tags.building || '').toLowerCase();
+          if (!nome || nome.length < 3 || vistos[nome.toLowerCase()] || ignorar.test(tipo)) return;
+          vistos[nome.toLowerCase()] = true;
+
+          var eLat = e.lat || (e.center && e.center.lat);
+          var eLon = e.lon || (e.center && e.center.lon);
+          var d = eLat ? (Math.round(Math.hypot((eLat - lat) * 111, (eLon - lon) * 98) * 10) / 10).toFixed(1) : '';
+          var end = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb'], tags['addr:city'] || cidade].filter(Boolean).join(', ');
+          var jaTem = clientesBase.some(function(c) {
+            var cn = (c.nome || '').toLowerCase().trim();
+            return cn && (cn.indexOf(nome.toLowerCase()) !== -1 || nome.toLowerCase().indexOf(cn) !== -1);
+          });
+          candidatos.push({ nome: nome, tipo: tipo || 'comércio', site: tags.website || '', end: end, cidade: cidade, lat: eLat, lon: eLon, dist: d, naCarteira: jaTem, visitado: false, selRota: false, motivo: '' });
+        });
+
+        function finalizar(novas) {
+          var combinada = novas.concat(listaCarteira);
+          localStorage.setItem('crm_prosp_cache', JSON.stringify(combinada));
+          if (window.setModoProsp) window.setModoProsp('novas');
+          if (!novas.length) {
+            var mBase = proto + 'www.google.' + 'com/maps/search/?api=1&query=';
+            var cidQ = encodeURIComponent(' ' + cidade + ' PR');
+            box.innerHTML =
+              '<div style="background:#1f2937;border:1px solid #374151;border-radius:12px;padding:12px;text-align:center;">' +
+                '<div style="color:#fbbf24;font-weight:700;margin-bottom:6px;">Poucas lojas detalhadas no mapa aberto neste raio em ' + cidade + '.</div>' +
+                '<div style="font-size:12px;color:#9ca3af;margin-bottom:10px;">Abra direto no Google Maps por segmento (com fotos, avaliações e telefone):</div>' +
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+                  '<a href="' + mBase + 'material+de+construcao' + cidQ + '" target="_blank" style="text-decoration:none;padding:8px;border-radius:8px;background:#0f172a;border:1px solid #10b981;color:#10b981;font-weight:700;font-size:12px;">🏗️ Mat. Construção</a>' +
+                  '<a href="' + mBase + 'ferragens+parafusos' + cidQ + '" target="_blank" style="text-decoration:none;padding:8px;border-radius:8px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;font-weight:700;font-size:12px;">🔩 Ferragens</a>' +
+                  '<a href="' + mBase + 'hidraulica+metais+sanitarios' + cidQ + '" target="_blank" style="text-decoration:none;padding:8px;border-radius:8px;background:#0f172a;border:1px solid #22d3ee;color:#22d3ee;font-weight:700;font-size:12px;">🚰 Hidráulica</a>' +
+                  '<a href="' + mBase + 'materiais+eletricos+automacao' + cidQ + '" target="_blank" style="text-decoration:none;padding:8px;border-radius:8px;background:#0f172a;border:1px solid #a78bfa;color:#a78bfa;font-weight:700;font-size:12px;">⚡ Elétrica/Autom.</a>' +
+                '</div>' +
+              '</div>';
+          }
+        }
+
+        if (cfg.key && candidatos.length) {
+          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini filtrando ' + candidatos.length + ' comércios em <b>' + cidade + '</b>...</div>';
+          var listaTxt = candidatos.slice(0, 90).map(function(c, i) { return i + '|' + c.nome + '|' + c.tipo + '|' + c.end; }).join('\n');
+          var prompt = 'Represento: ' + JSON.stringify(cfg.fabs) + '.\nSelecione da lista (indice|nome|tipo|endereco) APENAS lojas de construcao, ferragens, fechaduras, metais sanitarios, hidraulica, eletrica, chaveiro, serralheria ou automacao. Retorne APENAS JSON array: [{"i":0,"motivo":"Qual fabrica indicar"}]\n\n' + listaTxt;
+
+          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
+          fetch(urlG, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } })
+          }).then(function(r) { return r.json(); }).then(function(gRes) {
+            var txt = (gRes && gRes.candidates && gRes.candidates[0] && gRes.candidates[0].content && gRes.candidates[0].content.parts[0].text) || '[]';
+            var arr = JSON.parse(txt.replace(/```json/gi, '').replace(/```/g, '').trim());
+            var sel = (Array.isArray(arr) ? arr : []).map(function(s) {
+              var it = candidatos[s.i];
+              if (it) it.motivo = '🤖 ' + (s.motivo || 'Compatível com seu mix');
+              return it;
+            }).filter(function(x) { return x && !x.naCarteira; });
+            finalizar(sel.length ? sel : filtroLocalAmplo(candidatos).filter(function(x) { return !x.naCarteira; }));
+          }).catch(function() {
+            finalizar(filtroLocalAmplo(candidatos).filter(function(x) { return !x.naCarteira; }));
+          });
+        } else {
+          finalizar(filtroLocalAmplo(candidatos).filter(function(x) { return !x.naCarteira; }));
+        }
+      });
+    }, function() {
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#fca5a5;">Ative o GPS do celular para buscar na sua região.</div>';
+    }, { enableHighAccuracy: true, timeout: 9000 });
+  };
+})();
+</script>
 </body>
 </html>
