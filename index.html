@@ -5022,7 +5022,7 @@
               '\n\nAnalise a lista abaixo (formato indice|nome|tipo|endereco) e selecione APENAS empresas que realmente compram materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, materiais elétricos, automação industrial, painéis elétricos, chaveiros, serralherias ou construtoras. IGNORE assistências de celular, informática, restaurantes, mercados, igrejas e comércios sem relação.\n' +
               'Responda SOMENTE com um array JSON puro (sem markdown): [{"i": numero_indice, "motivo": "Qual fábrica (Perola, 3F, Loth ou Altrônic) indicar e por quê em 1 frase curta"}]\n\nLista:\n' + listaSimpl;
 
-            var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(cfg.key);
+            var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(cfg.key);
             fetch(urlG, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
