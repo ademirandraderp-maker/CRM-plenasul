@@ -4950,5 +4950,121 @@
   }, 4000);
 })();
 </script>
+<script translate="no">
+(function() {
+  function filtrarOfflineCirurgico(lista) {
+    var lixo = /cell|celular|smartphone|informatica|notebook|videogame|game|barbearia|salao|padaria|acougue|farmacia|roupa|calcado|restaurante|lanchonete|pizzaria|pet|clinica|odonto|igreja|escola|supermercado/i;
+    var alvo = /constru|ferrag|hidraul|eletric|chaveir|metal|acabament|tintas|madeir|serralh|automac|industria|hardware|doityourself|building|locksmith|plumbing|electrical/i;
+    return lista.filter(function(c) {
+      var txt = (c.nome + ' ' + c.shop).toLowerCase();
+      return !lixo.test(txt) && alvo.test(txt);
+    }).map(function(c) {
+      c.motivo = 'Segmento compatível (' + (c.shop || 'comércio técnico') + ') — filtro local';
+      return c;
+    });
+  }
+
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    if (!navigator.geolocation) return alert('GPS não disponível neste aparelho.');
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Escaneando empresas na sua região via GPS...</div>';
+    var raio = parseInt(document.getElementById('selRaioGps').value || '5000');
+    var proto = 'https:' + '//';
+    var urlOverpass = proto + 'overpass-api.' + 'de/api/interpreter';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var raw = localStorage.getItem('rep_crm_db');
+      var db = raw ? JSON.parse(raw) : {};
+      var clientesBase = db.clientes || [];
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      var q = '[out:json][timeout:22];(node["name"](around:' + raio + ',' + lat + ',' + lon + ');way["name"](around:' + raio + ',' + lat + ',' + lon + '););out center 250;';
+      fetch(urlOverpass, { method: 'POST', body: q })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var els = (data && data.elements) || [];
+          var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|place_of_worship|fast_food|bar|pub|gym/i;
+          var vistos = {}, candidatos = [];
+
+          els.forEach(function(e) {
+            var tags = e.tags || {};
+            var nome = (tags.name || '').trim();
+            var tipo = (tags.shop || tags.craft || tags.office || tags.industrial || tags.amenity || '').toLowerCase();
+            if (!nome || nome.length < 3 || vistos[nome.toLowerCase()]) return;
+            if (tags.highway || tags.natural || tags.waterway || tags.leisure || tags.landuse || tags.boundary) return;
+            if (ignorar.test(tipo)) return;
+            vistos[nome.toLowerCase()] = true;
+
+            var eLat = e.lat || (e.center && e.center.lat);
+            var eLon = e.lon || (e.center && e.center.lon);
+            var d = eLat ? (Math.round(Math.hypot((eLat - lat) * 111, (eLon - lon) * 98) * 10) / 10).toFixed(1) : '';
+            var end = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', ');
+            var jaTem = clientesBase.some(function(c) {
+              var cn = (c.nome || '').toLowerCase().trim();
+              return cn && (cn.indexOf(nome.toLowerCase()) !== -1 || nome.toLowerCase().indexOf(cn) !== -1);
+            });
+            candidatos.push({ nome: nome, shop: tipo || 'empresa', end: end, cidade: tags['addr:city'] || '', tel: tags.phone || tags['contact:phone'] || '', lat: eLat, lon: eLon, dist: d, naCarteira: jaTem, visitado: false, motivo: '' });
+          });
+
+          if (!candidatos.length) {
+            box.innerHTML = '<div style="padding:14px;text-align:center;">Nenhuma empresa encontrada neste raio.</div>';
+            return;
+          }
+
+          if (cfg.key) {
+            box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini analisando ' + candidatos.length + ' empresas com o perfil exato das suas 4 fábricas...</div>';
+            var listaSimpl = candidatos.slice(0, 90).map(function(c, i) { return i + '|' + c.nome + '|' + c.shop + '|' + c.end; }).join('\n');
+            var prompt = 'Você é um especialista comercial de representação industrial. Minhas fábricas, sites e linhas de produtos são:\n' + JSON.stringify(cfg.fabs) +
+              '\n\nAnalise a lista abaixo (formato indice|nome|tipo|endereco) e selecione APENAS empresas que realmente compram materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, materiais elétricos, automação industrial, painéis elétricos, chaveiros, serralherias ou construtoras. IGNORE assistências de celular, informática, restaurantes, mercados, igrejas e comércios sem relação.\n' +
+              'Responda SOMENTE com um array JSON puro (sem markdown): [{"i": numero_indice, "motivo": "Qual fábrica (Perola, 3F, Loth ou Altrônic) indicar e por quê em 1 frase curta"}]\n\nLista:\n' + listaSimpl;
+
+            var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(cfg.key);
+            fetch(urlG, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            }).then(function(r) { return r.json(); }).then(function(gRes) {
+              if (gRes && gRes.error) {
+                alert('Aviso da API Gemini: ' + (gRes.error.message || 'Verifique a chave'));
+              }
+              var txt = (gRes && gRes.candidates && gRes.candidates[0] && gRes.candidates[0].content && gRes.candidates[0].content.parts[0].text) || '';
+              var limpo = txt.replace(/```json/gi, '').replace(/```/g, '').trim();
+              var mJson = limpo.match(/\[[\s\S]*\]/);
+              var resFinal = [];
+              if (mJson) {
+                var sel = JSON.parse(mJson[0]);
+                resFinal = sel.map(function(s) {
+                  var item = candidatos[s.i];
+                  if (item) item.motivo = '🤖 ' + (s.motivo || 'Compatível com seu mix');
+                  return item;
+                }).filter(Boolean);
+              }
+              if (!resFinal.length) resFinal = filtrarOfflineCirurgico(candidatos);
+              localStorage.setItem('crm_prosp_cache', JSON.stringify(resFinal));
+              location.reload();
+            }).catch(function() {
+              var resOff = filtrarOfflineCirurgico(candidatos);
+              localStorage.setItem('crm_prosp_cache', JSON.stringify(resOff));
+              location.reload();
+            });
+          } else {
+            var resOff = filtrarOfflineCirurgico(candidatos);
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(resOff));
+            location.reload();
+          }
+        }).catch(function() { box.innerHTML = 'Erro ao consultar mapa. Verifique sua internet.'; });
+    }, function() {
+      box.innerHTML = 'Permissão de GPS negada. Ative a localização do celular.';
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  };
+})();
+</script>
+</body>
+</html>
+  
 </body>
 </html>
