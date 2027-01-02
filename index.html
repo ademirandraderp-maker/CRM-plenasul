@@ -5166,5 +5166,97 @@
   setInterval(desenharCardsComCheck, 1200);
 })();
 </script>
+<script translate="no">
+(function() {
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    if (!navigator.geolocation) return alert('GPS não disponível.');
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Buscando lojas próximas...</div>';
+    var raio = parseInt(document.getElementById('selRaioGps').value || '5000');
+    var proto = 'https:' + '//';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var raw = localStorage.getItem('rep_crm_db');
+      var db = raw ? JSON.parse(raw) : {};
+      var clientesBase = db.clientes || [];
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      var q = '[out:json][timeout:15];(node["name"](around:' + raio + ',' + lat + ',' + lon + ');way["name"](around:' + raio + ',' + lat + ',' + lon + '););out center 180;';
+      fetch(proto + 'overpass-api.' + 'de/api/interpreter', { method: 'POST', body: q })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var els = (data && data.elements) || [];
+          var ignorar = /supermarket|bakery|clothes|beauty|hairdresser|butcher|restaurant|cafe|pharmacy|fashion|shoes|jewelry|toys|books|florist|pet|optician|school|hospital|clinic|bank|fuel|hotel|church|place_of_worship|fast_food|bar|pub|gym/i;
+          var vistos = {}, candidatos = [];
+
+          els.forEach(function(e) {
+            var tags = e.tags || {};
+            var nome = (tags.name || '').trim();
+            var tipo = (tags.shop || tags.craft || tags.office || tags.industrial || tags.amenity || '').toLowerCase();
+            if (!nome || nome.length < 3 || vistos[nome.toLowerCase()]) return;
+            if (tags.highway || tags.natural || tags.waterway || tags.leisure || tags.landuse || tags.boundary) return;
+            if (ignorar.test(tipo)) return;
+            vistos[nome.toLowerCase()] = true;
+
+            var eLat = e.lat || (e.center && e.center.lat);
+            var eLon = e.lon || (e.center && e.center.lon);
+            var d = eLat ? (Math.round(Math.hypot((eLat - lat) * 111, (eLon - lon) * 98) * 10) / 10).toFixed(1) : '';
+            var end = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb'], tags['addr:city']].filter(Boolean).join(', ');
+            var jaTem = clientesBase.some(function(c) {
+              var cn = (c.nome || '').toLowerCase().trim();
+              return cn && (cn.indexOf(nome.toLowerCase()) !== -1 || nome.toLowerCase().indexOf(cn) !== -1);
+            });
+            candidatos.push({ nome: nome, shop: tipo || 'empresa', site: tags.website || '', end: end, cidade: tags['addr:city'] || '', tel: tags.phone || '', lat: eLat, lon: eLon, dist: d, naCarteira: jaTem, visitado: false, selRota: false, motivo: '' });
+          });
+
+          function finalizarExibicao(listaFinal) {
+            if (!listaFinal.length) {
+              var lixo = /cell|celular|smartphone|informatica|notebook|videogame|game|barbearia|salao|padaria|acougue|farmacia|roupa|calcado|restaurante|lanchonete|pizzaria|pet|clinica|odonto|igreja|escola|supermercado/i;
+              listaFinal = candidatos.filter(function(c) { return !lixo.test(c.nome + ' ' + c.shop); }).slice(0, 25).map(function(c) {
+                c.motivo = 'Comércio local (' + c.shop + ') — verifique aderência';
+                return c;
+              });
+            }
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(listaFinal));
+            if (window.setModoProsp) window.setModoProsp('novas');
+          }
+
+          if (cfg.key && candidatos.length) {
+            box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini filtrando ' + candidatos.length + ' empresas...</div>';
+            var listaSimpl = candidatos.slice(0, 80).map(function(c, i) { return i + '|' + c.nome + '|' + c.shop + '|' + c.end; }).join('\n');
+            var prompt = 'Represento: ' + JSON.stringify(cfg.fabs) + '. Selecione da lista (indice|nome|tipo|end) APENAS lojas de construcao, ferragens, fechaduras, metais sanitarios, hidraulica, eletrica, chaveiros, serralherias ou automacao. Retorne APENAS JSON array: [{"i":0,"motivo":"fabrica indicada"}]\n' + listaSimpl;
+            var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(cfg.key);
+
+            var ctrl = new AbortController();
+            var tOut = setTimeout(function() { ctrl.abort(); }, 9000);
+
+            fetch(urlG, {
+              method: 'POST',
+              signal: ctrl.signal,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            }).then(function(r) { clearTimeout(tOut); return r.json(); }).then(function(gRes) {
+              var txt = (gRes && gRes.candidates && gRes.candidates[0] && gRes.candidates[0].content && gRes.candidates[0].content.parts[0].text) || '';
+              var mJson = txt.replace(/```json/gi, '').replace(/```/g, '').trim().match(/\[[\s\S]*\]/);
+              var resG = [];
+              if (mJson) {
+                JSON.parse(mJson[0]).forEach(function(s) {
+                  if (candidatos[s.i]) { candidatos[s.i].motivo = '🤖 ' + (s.motivo || 'Compatível'); resG.push(candidatos[s.i]); }
+                });
+              }
+              finalizarExibicao(resG);
+            }).catch(function() { clearTimeout(tOut); finalizarExibicao([]); });
+          } else {
+            finalizarExibicao([]);
+          }
+        }).catch(function() { box.innerHTML = '<div style="padding:14px;text-align:center;">Erro de conexão com o mapa.</div>'; });
+    }, function() { box.innerHTML = '<div style="padding:14px;text-align:center;">Ative o GPS do celular.</div>'; }, { enableHighAccuracy: true, timeout: 8000 });
+  };
+})();
+</script>
 </body>
 </html>
