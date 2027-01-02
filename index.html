@@ -5703,7 +5703,7 @@
 
           box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini pesquisando lojas reais em <b>' + cidade + '</b> (' + raioKm + ' km)...</div>';
 
-          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(cfg.key);
+          var urlG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(cfg.key);
           var promptBusca = 'Use a Pesquisa Google e liste de 10 a 15 lojas, depósitos, ferragens, chaveiros, serralherias ou empresas de material elétrico/hidráulico/construção REAIS que existem em ' + cidade + ' - ' + estado + ' (raio de ' + raioKm + ' km de ' + lat.toFixed(4) + ',' + lon.toFixed(4) + ').\n' +
             'Minhas fábricas: ' + JSON.stringify(cfg.fabs) + '.\n' +
             'Para cada loja real encontrada, informe o nome exato do Google Maps, o endereço completo com rua e bairro, e qual fábrica indicar.\n' +
