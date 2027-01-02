@@ -5619,5 +5619,137 @@
   };
 })();
 </script>
+<script translate="no">
+(function() {
+  var btnExec = document.getElementById('btnExecutarRadar');
+  if (!btnExec) return;
+
+  function carregarCarteira(cidadeAtual) {
+    var raw = localStorage.getItem('rep_crm_db');
+    var db = raw ? JSON.parse(raw) : {};
+    var clientes = db.clientes || [];
+    var cidNorm = (cidadeAtual || '').toLowerCase().trim();
+    return clientes.filter(function(c) {
+      if (!c || !c.nome) return false;
+      if (!cidNorm) return true;
+      var txt = ((c.cidade || '') + ' ' + (c.endereco || '')).toLowerCase();
+      return txt.indexOf(cidNorm) !== -1;
+    }).slice(0, 60).map(function(c) {
+      return {
+        nome: c.nome,
+        end: [c.endereco, c.cidade].filter(Boolean).join(', '),
+        cidade: c.cidade || cidadeAtual,
+        motivo: '⭐ Cliente cadastrado na sua carteira' + (c.ramo ? ' (' + c.ramo + ')' : ''),
+        naCarteira: true,
+        visitado: false,
+        selRota: false
+      };
+    });
+  }
+
+  btnExec.onclick = function() {
+    var box = document.getElementById('resProspGps');
+    if (!navigator.geolocation) return alert('GPS não disponível.');
+    box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📡 Identificando sua cidade via GPS...</div>';
+    var raioKm = Math.round(parseInt(document.getElementById('selRaioGps').value || '5000') / 1000);
+    var proto = 'https:' + '//';
+
+    navigator.geolocation.getCurrentPosition(function(pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var raw = localStorage.getItem('rep_crm_db');
+      var db = raw ? JSON.parse(raw) : {};
+      var clientesBase = db.clientes || [];
+      var cfg = JSON.parse(localStorage.getItem('crm_prosp_cfg') || '{"key":"","fabs":{}}');
+
+      fetch(proto + 'nominatim.openstreetmap.' + 'org/reverse?format=json&lat=' + lat + '&lon=' + lon)
+        .then(function(r) { return r.json(); })
+        .catch(function() { return {}; })
+        .then(function(geo) {
+          var addr = (geo && geo.address) || {};
+          var cidade = addr.city || addr.town || addr.municipality || 'Campo Largo';
+          var estado = addr.state || 'PR';
+          var listaCarteira = carregarCarteira(cidade);
+
+          if (!cfg.key) {
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(listaCarteira));
+            if (window.setModoProsp) window.setModoProsp('carteira');
+            alert('Cole sua chave Gemini na aba Fábricas & IA para buscar lojas novas.');
+            return;
+          }
+
+          box.innerHTML = '<div style="padding:14px;text-align:center;color:#38bdf8;">🤖 Gemini pesquisando no Google lojas reais em <b>' + cidade + '</b> (' + raioKm + ' km)...</div>';
+
+          var promptBusca = 'Pesquise no Google e liste 15 lojas e empresas REAIS localizadas em ' + cidade + ' - ' + estado + ' (raio de ' + raioKm + ' km) que vendem materiais de construção, ferragens, fechaduras, metais sanitários, hidráulica, materiais elétricos, automação industrial, painéis elétricos, chaveiros ou serralherias.\n' +
+            'Considere minhas fábricas e produtos: ' + JSON.stringify(cfg.fabs) + '.\n' +
+            'Traga APENAS lojas reais (proibido bairros ou assistências de celular). Para cada loja informe: Nome exato, Endereço completo com rua e bairro, e qual fábrica combina.';
+
+          var baseG = proto + 'generativelanguage.googleapis.' + 'com/v1beta/models/';
+          var modelG = 'gemini-2.5-flash:generateContent?key=' + encodeURIComponent(cfg.key);
+
+          fetch(baseG + modelG, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptBusca }] }],
+              tools: [{ googleSearch: {} }]
+            })
+          })
+          .then(function(r) { return r.json(); })
+          .then(function(gRes1) {
+            if (gRes1 && gRes1.error) throw new Error(gRes1.error.message || 'Erro API');
+            var parts1 = (gRes1 && gRes1.candidates && gRes1.candidates[0] && gRes1.candidates[0].content && gRes1.candidates[0].content.parts) || [];
+            var textoPesquisa = parts1.map(function(p) { return p.text || ''; }).join('\n');
+            if (!textoPesquisa) throw new Error('Sem texto');
+
+            box.innerHTML = '<div style="padding:14px;text-align:center;color:#10b981;">📋 Organizando lojas encontradas em <b>' + cidade + '</b>...</div>';
+
+            var promptJson = 'Extraia todas as lojas citadas no texto abaixo e retorne APENAS um array JSON puro no formato [{"nome":"...","end":"...","motivo":"..."}]:\n\n' + textoPesquisa;
+
+            return fetch(baseG + modelG, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: promptJson }] }],
+                generationConfig: { responseMimeType: 'application/json' }
+              })
+            }).then(function(r2) { return r2.json(); });
+          })
+          .then(function(gRes2) {
+            var txt2 = (gRes2 && gRes2.candidates && gRes2.candidates[0] && gRes2.candidates[0].content && gRes2.candidates[0].content.parts[0].text) || '[]';
+            var achadas = JSON.parse(txt2.replace(/```json/gi, '').replace(/```/g, '').trim());
+
+            var novas = (Array.isArray(achadas) ? achadas : []).map(function(it) {
+              var nm = (it.nome || '').trim();
+              var jaTem = clientesBase.some(function(c) {
+                var cn = (c.nome || '').toLowerCase().trim();
+                return cn && (cn.indexOf(nm.toLowerCase()) !== -1 || nm.toLowerCase().indexOf(cn) !== -1);
+              });
+              return {
+                nome: nm,
+                end: it.end || (cidade + ' - ' + estado),
+                cidade: cidade,
+                motivo: '🤖 ' + (it.motivo || 'Compatível com seu mix'),
+                naCarteira: jaTem,
+                visitado: false,
+                selRota: false
+              };
+            }).filter(function(x) { return x.nome.length > 2 && !x.naCarteira; });
+
+            var combinada = novas.concat(listaCarteira);
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(combinada));
+            if (window.setModoProsp) window.setModoProsp(novas.length ? 'novas' : 'carteira');
+          })
+          .catch(function(err) {
+            localStorage.setItem('crm_prosp_cache', JSON.stringify(listaCarteira));
+            if (window.setModoProsp) window.setModoProsp('carteira');
+            alert('Detalhes: ' + (err && err.message ? err.message : 'Verifique sua chave Gemini na aba Fábricas & IA') + '. Clientes da carteira em ' + cidade + ' carregados!');
+          });
+        });
+    }, function() {
+      box.innerHTML = '<div style="padding:14px;text-align:center;color:#fca5a5;">Ative o GPS do celular para identificar sua cidade.</div>';
+    }, { enableHighAccuracy: true, timeout: 9000 });
+  };
+})();
+</script>
 </body>
 </html>
